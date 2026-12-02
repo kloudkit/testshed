@@ -20,7 +20,7 @@ class ReadinessCheck:
   def __init__(
     self, container: "Container", probe: Probe, *, container_logs=None
   ):
-    self._container: "Container" = container
+    self._container: Container = container
     self._probe: Probe = probe
     self._container_logs = container_logs
 

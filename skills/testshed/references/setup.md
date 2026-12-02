@@ -22,7 +22,7 @@ Turn it on in `addopts`:
 ```toml
 # pyproject.toml
 [tool.pytest.ini_options]
-addopts = "--shed --shed-image=ghcr.io/acme/app --shed-tag=tests"
+addopts = "--shed --shed-image=ghcr.io/acme/app:tests"
 ```
 
 The plugin registers itself through its pytest entry point.
@@ -42,26 +42,31 @@ requires-python = ">=3.11"
 dependencies = ["testshed"]
 
 [tool.pytest.ini_options]
-addopts = "--shed --shed-image=app --shed-image-policy=build --shed-build-context=.. --shed-stubs-dir=stubs --shed-container-logs"
+addopts = "--shed --shed-image=app:tests --shed-pull-policy=build --shed-build-context=.. --shed-stubs-dir=stubs --shed-container-logs"
 ```
 
 ## Images
 
-`--shed-image` is the repository without a tag *(`ghcr.io/acme/app`, `localhost:5000/app`)*.
-`--shed-tag` is the tag *(`tests` by default)*, or a digest *(`sha256:…`)*.
+`--shed-image` is the full reference, with a tag or digest
+*(`ghcr.io/acme/app:tests`, `localhost:5000/app@sha256:…`)*.
+An untagged reference is an error, since Docker would read it as `latest`.
 
-`--shed-image-policy` decides how the image is acquired before the first test:
+`--shed-pull-policy` decides how the image is acquired before the first test, in Compose's
+words:
 
-| Policy    | Behaviour                                                                 | Use it                        |
-| --------- | ------------------------------------------------------------------------- | ----------------------------- |
-| `pull`    | Local image if present, else pull, else build *(default)*.               | Day to day.                   |
-| `build`   | Build only if the image isn't present locally.                            | Local images never pushed.    |
-| `require` | Local image only; stop the session if it's missing.                       | CI, after a separate build.   |
-| `rebuild` | Always build.                                                             | While changing the image.     |
+| Policy    | Behaviour                                                       | Use it                      |
+| --------- | --------------------------------------------------------------- | --------------------------- |
+| `missing` | Local image if present, else pull, else build *(default)*.      | Day to day.                 |
+| `build`   | Always build; the build cache keeps an unchanged image fast.     | Images that are never pushed. |
+| `never`   | Local image only; stop the session if it's missing.              | CI, after a separate build. |
+| `always`  | Pull every run.                                                 | A tag that moves.           |
 
 Builds run `docker build --pull` with `Dockerfile` in the pytest config's directory.
-`--shed-build-context` *(relative to the current directory)* and `--shed-dockerfile`
+`--shed-build-context` *(relative to the pytest config's directory)* and `--shed-dockerfile`
 *(relative to the build context)* change that.
+`--shed-build-target STAGE` picks a stage, and `--shed-build-arg KEY=VALUE` *(repeatable)*
+passes a build argument; a bare `--shed-build-arg KEY` takes its value from the environment,
+which keeps tokens out of `addopts`.
 
 ## Suite-Wide Defaults
 
@@ -130,51 +135,74 @@ def app_factory(shed_deferred):
 
 Markers still apply: `app` is shared until the test carries a marker.
 
-## A Derived Image
+## More Images
 
-When the tests need more than the shipped image *(an app skeleton on a base image, test
-tools)*, override `shed_tag` to build on top of it.
-Every `shed` container then runs the derived image:
+Declare other images in `[tool.testshed.images.<name>]` of the `pyproject.toml` beside the
+pytest config file *(a project configured in `pytest.ini` adds one holding only this table)*.
+An entry is one of two kinds:
 
-```python
-import subprocess
+- **`image`:** used as-is; `docker run` pulls it if it's missing.
+- **`build`:** built before the first test of every session *(the build cache keeps that
+  fast)*, so it's never stale. `from` names another image *(`shed` or a declared name)*,
+  passed to the build as the `BASE_IMAGE` argument.
 
-import pytest
+```toml
+[tool.testshed.images.app-test]              # the shed image plus test-only files
+from = "shed"
+build = { context = "tests", dockerfile = "docker/app-test.dockerfile" }
 
+[tool.testshed.images.db]                    # an upstream image with a seed
+build = { context = "tests/docker/db", dockerfile = "db.dockerfile", args = { SEED_FILE = "seed.sql" } }
 
-@pytest.fixture(scope="session")
-def shed_tag(shed_state):
-  tag = f"{shed_state.image}:test-derived"
+[tool.testshed.images.mock.build]            # a whole stub service
+context = "tests/mock"
+dockerfile = "docker/mock.dockerfile"
+target = "server"
+args = { WIREMOCK_VERSION = "3.9.1" }
 
-  subprocess.run(
-    [
-      "docker",
-      "build",
-      "--build-arg",
-      f"BASE_IMAGE={shed_state.image_and_tag}",
-      "-t",
-      tag,
-      str(shed_state.tests_path),
-    ],
-    check=True,
-  )
-
-  return tag
+[tool.testshed.images.cache]
+image = "redis:7.4"
 ```
 
 ```dockerfile
-# tests/Dockerfile
+# tests/docker/app-test.dockerfile
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
-RUN install-test-fixtures
+COPY stubs/certs/test-ca.crt /usr/local/share/ca-certificates/test-ca.crt
+COPY stubs/VERSION /app/VERSION
 ```
 
-`shed_state` holds the session's settings: `image`, `tag`, `image_and_tag`, `network`,
-`labels`, `src_path`, `tests_path` and `stubs_path`.
+`build` takes a path *(the context)* or a table with `context` *(relative to `pyproject.toml`,
+default its folder)*, `dockerfile` *(relative to the context, default `Dockerfile`)*, `target`
+and `args` *(strings only; quote `"true"`)*.
+`BASE_IMAGE` can't be set in `args`.
+`from` may name an entry declared anywhere in the table, and a cycle is an error, as is an
+unknown key.
+Names are lowercase; `shed` is reserved.
+
+Use the names wherever an image goes:
+
+```python
+@pytest.fixture(scope="session")
+def shed_container_defaults():
+  return {"image": "app-test"}            # every shed container runs the overlay
+
+
+@shed_config(image="db")                  # one test's dedicated container
+def test_migrations(shed): ...
+
+
+def test_cache(docker_sidecar):
+  docker_sidecar("cache", probe=LogProbe(pattern="Ready to accept connections"))
+```
+
+`shed_images` maps every name, `shed` included, to its reference.
+`shed_state` holds the session's settings: `image`, `images`, `network`, `labels`,
+`src_path` and `stubs_path`.
 
 ## CI
 
-Build and push the image in one job, then test it with `require` so the tests never rebuild
+Build and push the image in one job, then test it with `never` so the tests never rebuild
 it:
 
 ```yaml
@@ -183,8 +211,8 @@ it:
 - run: pytest tests
   env:
     PYTEST_ADDOPTS: >-
-      --shed-image-policy require
-      --shed-tag pr-${{ github.event.pull_request.number }}
+      --shed-pull-policy never
+      --shed-image ghcr.io/acme/app:pr-${{ github.event.pull_request.number }}
       --numprocesses 3
 ```
 

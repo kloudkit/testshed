@@ -1,16 +1,16 @@
-def test_package_exports():
-  from kloudkit.testshed.docker import (
-    Container,
-    DockerException,
-    HttpProbe,
-    InlineVolume,
-    RemoteVolume,
-    docker,
-  )
+import kloudkit.testshed.docker as public
+from kloudkit.testshed.docker import decorators
 
-  assert Container is not None
-  assert DockerException is not None
-  assert HttpProbe is not None
-  assert InlineVolume is not None
-  assert RemoteVolume is not None
-  assert docker is not None
+import pytest
+
+
+@pytest.mark.parametrize("name", public.__all__)
+def test_package_exports_resolve(name):
+  assert getattr(public, name)
+
+
+@pytest.mark.parametrize(
+  "name", ["shed_config", "shed_env", "shed_volumes", "shed_mutable"]
+)
+def test_decorators_build_their_marker(name):
+  assert getattr(decorators, name)().name == name

@@ -4,8 +4,8 @@ import pytest
 
 
 @pytest.fixture
-def external_container(shed_tag):
-  container = docker.run(shed_tag, ["sleep", "infinity"], detach=True)
+def external_container(shed_image):
+  container = docker.run(shed_image, ["sleep", "infinity"], detach=True)
 
   yield container
 

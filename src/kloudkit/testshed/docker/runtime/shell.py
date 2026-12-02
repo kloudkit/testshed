@@ -1,5 +1,5 @@
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable
 
 from python_on_whales import Container as NativeContainer
 from python_on_whales.exceptions import DockerException, NoSuchContainer

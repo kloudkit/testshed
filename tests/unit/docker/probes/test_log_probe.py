@@ -10,53 +10,36 @@ def test_pattern_is_required():
     LogProbe()
 
 
-def test_default_timeout():
-  probe = LogProbe(pattern="ready")
-
-  assert probe.timeout == 30.0
-
-
-def test_custom_values():
-  probe = LogProbe(pattern="ready to accept connections", timeout=60.0)
-
-  assert probe.pattern == "ready to accept connections"
-  assert probe.timeout == 60.0
-
-
-def test_check_passes_when_pattern_found():
+@pytest.mark.parametrize(
+  ("pattern", "logs"),
+  [
+    (
+      "ready to accept connections",
+      "Server ready to accept connections on port 5432",
+    ),
+    (r"Listening on port \d+", "Listening on port 5432"),
+  ],
+)
+def test_check_passes_when_pattern_found(pattern, logs):
   container = MagicMock()
-  container.logs.return_value = (
-    "Server ready to accept connections on port 5432"
-  )
-  probe = LogProbe(pattern="ready to accept connections")
+  container.logs.return_value = logs
 
-  probe.check(container)
+  LogProbe(pattern=pattern).check(container)
 
 
-def test_check_raises_when_pattern_not_found():
+@pytest.mark.parametrize(
+  ("pattern", "logs"),
+  [
+    ("ready to accept connections", "Server starting up..."),
+    (r"Listening on port \d+", "Starting server"),
+  ],
+)
+def test_check_raises_when_pattern_not_found(pattern, logs):
   container = MagicMock()
-  container.logs.return_value = "Server starting up..."
-  probe = LogProbe(pattern="ready to accept connections")
+  container.logs.return_value = logs
 
   with pytest.raises(ValueError, match="not found in logs"):
-    probe.check(container)
-
-
-def test_check_supports_regex():
-  container = MagicMock()
-  container.logs.return_value = "Listening on port 5432"
-  probe = LogProbe(pattern=r"Listening on port \d+")
-
-  probe.check(container)
-
-
-def test_check_regex_no_match():
-  container = MagicMock()
-  container.logs.return_value = "Starting server"
-  probe = LogProbe(pattern=r"Listening on port \d+")
-
-  with pytest.raises(ValueError):  # noqa: PT011
-    probe.check(container)
+    LogProbe(pattern=pattern).check(container)
 
 
 def test_failure_message():

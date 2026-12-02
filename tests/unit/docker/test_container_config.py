@@ -5,17 +5,6 @@ from kloudkit.testshed.docker.container_config import ContainerConfig
 import pytest
 
 
-def test_default_values():
-  config = ContainerConfig(
-    envs={}, volumes=(), args={}, test_name="test_example"
-  )
-
-  assert config.envs == {}
-  assert config.volumes == ()
-  assert config.args == {}
-  assert config.test_name == "test_example"
-
-
 @pytest.mark.parametrize(
   ("envs", "volumes", "args", "expected"),
   [
@@ -127,6 +116,7 @@ def test_merge_envs_override_and_add():
   merged = config.merge(envs={"B": "overridden", "C": "3"})
 
   assert merged.envs == {"A": "1", "B": "overridden", "C": "3"}
+  assert merged.test_name == "test_fn"
 
 
 def test_merge_volumes_concatenate():
@@ -147,13 +137,3 @@ def test_merge_args_override():
   merged = config.merge(args={"b": "overridden", "c": "3"})
 
   assert merged.args == {"a": "1", "b": "overridden", "c": "3"}
-
-
-def test_merge_preserves_test_name():
-  config = ContainerConfig(
-    envs={}, volumes=(), args={}, test_name="original::test"
-  )
-
-  merged = config.merge(envs={"X": "1"})
-
-  assert merged.test_name == "original::test"

@@ -1,3 +1,5 @@
+import argparse
+
 import pytest
 
 
@@ -6,9 +8,9 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
   parser.addoption(
     "--shed",
-    action="store_true",
+    action=argparse.BooleanOptionalAction,
     default=False,
-    help="Enable TestShed for the current test suite.",
+    help="Enable TestShed; --no-shed turns it off over addopts.",
   )
 
   parser.addoption(
@@ -16,15 +18,16 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     action="store",
     default=None,
     metavar="IMAGE",
-    help="Docker image repository/name to use (e.g. ghcr.io/acme/app)",
+    help="Docker image with a tag or digest (e.g. ghcr.io/acme/app:tests).",
   )
 
   parser.addoption(
-    "--shed-tag",
+    "--shed-pull-policy",
     action="store",
-    default="tests",
-    metavar="TAG|SHA",
-    help="Image tag or digest (use a SHA for immutable builds).",
+    choices=["missing", "always", "never", "build"],
+    default="missing",
+    metavar="POLICY",
+    help="How the image is acquired: missing, always, never or build.",
   )
 
   parser.addoption(
@@ -32,7 +35,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     action="store",
     default=None,
     metavar="DIR",
-    help="Docker build context directory (defaults to the project root).",
+    help="Docker build context, relative to the pytest config file.",
   )
 
   parser.addoption(
@@ -44,12 +47,19 @@ def pytest_addoption(parser: pytest.Parser) -> None:
   )
 
   parser.addoption(
-    "--shed-image-policy",
+    "--shed-build-target",
     action="store",
-    choices=["pull", "build", "require", "rebuild"],
-    default="pull",
-    metavar="POLICY",
-    help="Image acquisition policy for building or pulling.",
+    default=None,
+    metavar="STAGE",
+    help="Dockerfile stage to build.",
+  )
+
+  parser.addoption(
+    "--shed-build-arg",
+    action="append",
+    default=[],
+    metavar="KEY[=VALUE]",
+    help="Build argument; a bare KEY takes its value from the environment.",
   )
 
   parser.addoption(
@@ -66,14 +76,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     default="tests/stubs",
     metavar="DIR",
     help="Directory for test stubs (relative to pytest.ini).",
-  )
-
-  parser.addoption(
-    "--shed-tests-dir",
-    action="store",
-    default="tests",
-    metavar="DIR",
-    help="Tests root directory (relative to pytest.ini).",
   )
 
   parser.addoption(

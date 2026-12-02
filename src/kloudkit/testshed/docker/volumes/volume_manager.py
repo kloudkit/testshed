@@ -1,5 +1,5 @@
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 from python_on_whales.components.volume.cli_wrapper import VolumeDefinition
 

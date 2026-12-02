@@ -54,13 +54,13 @@ def test_shell_methods(method, path, expected_shell):
   )
 
 
-def test_login_shell(mock_shell):
-  wrapped, shell = mock_shell
+def test_login_shell():
+  wrapped = Mock()
+  shell = Shell(wrapped, sh_path="/bin/sh", login_shell=True)
 
-  shell_with_login = Shell(wrapped, sh_path="/bin/sh", login_shell=True)
-  shell_with_login.sh(["echo", "test"])
+  shell.sh(["echo", "test"])
 
-  wrapped.execute.assert_called_with(
+  wrapped.execute.assert_called_once_with(
     ["/bin/sh", "-cli", "echo test"], user=None
   )
 
@@ -84,11 +84,6 @@ def test_user_parameter_override():
   wrapped.execute.assert_called_once_with(
     ["/bin/sh", "-c", "echo test"], user="override_user"
   )
-
-
-@pytest.mark.skip("@todo: fix long repl")
-def test_repr(mock_shell):
-  assert repr(mock_shell) == ""
 
 
 def test_check_false_still_fails_on_missing_container(monkeypatch):

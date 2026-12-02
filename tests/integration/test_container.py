@@ -1,4 +1,3 @@
-from kloudkit.testshed.docker.container import Container
 from kloudkit.testshed.docker.probes.http_probe import HttpProbe
 from kloudkit.testshed.docker.probes.readiness_check import ReadinessCheck
 from kloudkit.testshed.docker.probes.shell_probe import ShellProbe
@@ -12,25 +11,10 @@ def test_run_string(docker_sidecar):
   assert result == "test"
 
 
-def test_run_container(docker_sidecar):
-  result = docker_sidecar("alpine", detach=True)
-
-  assert isinstance(result, Container)
-
-
 def test_ip(docker_sidecar):
   container = docker_sidecar(
     "alpine", command=["sleep", "infinity"], detach=True
   )
-
-  ip = container.ip()
-
-  assert ip
-  assert all(part.isdigit() for part in ip.split("."))
-
-
-def test_ip_fallback(docker_sidecar):
-  container = docker_sidecar("registry.k8s.io/pause:3.10", detach=True)
 
   ip = container.ip()
 

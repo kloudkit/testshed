@@ -13,7 +13,7 @@ def pytest_report_header(config: pytest.Config) -> list[str]:
   container_logs = "active" if config.shed.container_logs else "skipped"
 
   return [
-    f"shed-image: {config.shed.image_and_tag}",
+    f"shed-image: {config.shed.image}",
     f"shed-network: {config.shed.network}",
     f"shed-stubs: {config.shed.stubs_path}",
     f"shed-container-logs: {container_logs}",

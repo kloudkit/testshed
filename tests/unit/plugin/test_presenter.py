@@ -36,7 +36,7 @@ def test_header_with_shed(container_logs, expected_label):
   }[option]
 
   shed_mock = Mock()
-  shed_mock.image_and_tag = "test-image:latest"
+  shed_mock.image = "test-image:latest"
   shed_mock.network = "test-network"
   shed_mock.stubs_path = "/path/to/stubs"
   shed_mock.container_logs = container_logs

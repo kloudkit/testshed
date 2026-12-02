@@ -1,4 +1,4 @@
-from typing import Callable
+from collections.abc import Callable
 
 from python_on_whales import Container as NativeContainer, docker
 

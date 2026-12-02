@@ -20,25 +20,34 @@ def shed_container_defaults():
 
 
 @pytest.fixture(scope="session")
-def shed_tag(shed_state: ShedState) -> str:
+def shed_image(shed_state: ShedState) -> str:
   """Fully-qualified Docker testing image for test runs."""
 
-  return shed_state.image_and_tag
+  return shed_state.image
 
 
 @pytest.fixture(scope="session")
-def shed_default(shed_tag, docker_session_sidecar, shed_container_defaults):
+def shed_images(shed_state: ShedState) -> dict[str, str]:
+  """Image references by name, `shed` included."""
+
+  return dict(shed_state.images)
+
+
+@pytest.fixture(scope="session")
+def shed_default(shed_image, docker_session_sidecar, shed_container_defaults):
   """Reusable container instance with configurable defaults."""
 
   return docker_session_sidecar(
-    image=shed_tag,
-    test_name="shed_default",
-    **shed_container_defaults,
+    **{
+      "image": shed_image,
+      "test_name": "shed_default",
+      **shed_container_defaults,
+    }
   )
 
 
 @pytest.fixture
-def shed_factory(shed_tag, docker_sidecar, shed_container_defaults):
+def shed_factory(shed_image, docker_sidecar, shed_container_defaults):
   """Callable factory for spinning up containers with configurable defaults."""
 
   def _wrapper(**kwargs):
@@ -47,7 +56,12 @@ def shed_factory(shed_tag, docker_sidecar, shed_container_defaults):
     )
 
     return docker_sidecar(
-      image=shed_tag, **{**shed_container_defaults, **kwargs, "probe": probe}
+      **{
+        "image": shed_image,
+        **shed_container_defaults,
+        **kwargs,
+        "probe": probe,
+      }
     )
 
   return _wrapper

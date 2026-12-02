@@ -9,10 +9,8 @@ from kloudkit.testshed.playwright.factory import Factory
 def _state() -> ShedState:
   return ShedState.create(
     project_name="project",
-    image="test",
-    tag="tests",
+    image="test:tests",
     src_path=Path("/test/src"),
-    tests_path=Path("/test/tests"),
     stubs_path=Path("/test/stubs"),
     container_logs=None,
   )
