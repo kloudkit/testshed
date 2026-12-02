@@ -41,7 +41,7 @@
   Provide step-by-step instructions to verify the changes.
   Example:
   1. Run `uv sync --group dev`
-  2. Run `uv run pytest --shed --shed-image=debian --shed-tag=13`
+  2. Run `uv run pytest --shed --shed-image=debian:13`
   3. Confirm ...
 -->
 

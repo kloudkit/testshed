@@ -6,7 +6,7 @@ Thanks for wanting to help.
    the approach.
 2. Install the hooks with `uv run prek install`.
 3. Keep changes focused, and run
-   `uv run pytest --shed --shed-image=debian --shed-tag=13` before opening a
+   `uv run pytest --shed --shed-image=debian:13` before opening a
    pull request.
 4. Add a line to `CHANGELOG.md` under the unreleased version.
 
