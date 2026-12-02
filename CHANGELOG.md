@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- 🐛 Expand globs (`*`, `?`, `[…]`) in the paths `fs` helpers take again; 0.1.0's quoting
+  passed them to the command literally, while spaces, `$` and `'` stay quoted.
+
 ## [0.1.1] - 2026-12-02
 
 ### Changed

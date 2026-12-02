@@ -108,3 +108,14 @@ def test_paths_with_shell_characters(shed):
     assert shed.fs.writable(path)
     assert shed.fs.mode(path) == "750"
     assert shed.fs.ls(path) == ()
+
+
+@shed_mutable()
+def test_paths_with_globs(shed):
+  shed.execute(
+    "mkdir -p '/tmp/a b-1/server' && touch '/tmp/a b-1/server/lemminx'"
+  )
+
+  assert shed.fs.ls("/tmp/a b-*/server") == ("lemminx",)
+  assert shed.fs.ls("/tmp/a b-?/server") == ("lemminx",)
+  assert shed.fs.exists("/tmp/a b-[0-9]/server/lemminx")

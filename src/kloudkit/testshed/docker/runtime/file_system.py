@@ -1,4 +1,5 @@
 import json
+import re
 import shlex
 import tempfile
 import tomllib
@@ -11,11 +12,23 @@ from kloudkit.testshed.core.wrapper import Wrapper
 from kloudkit.testshed.docker.runtime.error_handler import error_handler
 
 
+_GLOB = re.compile(r"(\*|\?|\[[!^]?[\w.-]+\])")
+
+
+def _quote(arg: str | Path) -> str:
+  """Quote an argument for the shell, leaving its glob characters to expand."""
+
+  parts = [part for part in _GLOB.split(str(arg)) if part]
+  quoted = (p if _GLOB.fullmatch(p) else shlex.quote(p) for p in parts)
+
+  return "".join(quoted) or "''"
+
+
 class FileSystem(Wrapper["Container"]):
   def _run(self, *argv: str | Path, **kwargs):
-    """Run a command in the container with every argument quoted."""
+    """Run a command in the container, quoting all but glob characters."""
 
-    return self._wrapped.execute(shlex.join(map(str, argv)), **kwargs)
+    return self._wrapped.execute(" ".join(map(_quote, argv)), **kwargs)
 
   def exists(self, path: str | Path) -> bool:
     """Check if a file or directory exists."""
