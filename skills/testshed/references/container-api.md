@@ -61,6 +61,7 @@ def test_status(shed):
 ```python
 shed.fs.exists("/etc/hostname")               # bool
 shed.fs.ls("/etc")                            # tuple of names; hidden=True adds dotfiles
+shed.fs.ls("/opt/ext/xml-*/server")           # globs expand; spaces, $ and ' stay quoted
 shed.fs("/etc/passwd")                        # text; same as shed.fs.text(...)
 shed.fs.bytes("/etc/hostname")
 shed.fs.json("/app/config.json")              # parsed
