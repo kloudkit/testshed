@@ -26,6 +26,7 @@ def _build(
     target=target,
     builder=builder,
     load=True,
+    provenance=False,
     pull=pull,
     progress="plain",
     tags=image,

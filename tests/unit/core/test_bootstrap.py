@@ -26,7 +26,7 @@ def test_build_resolves_the_dockerfile_in_the_context(
 
 
 @patch("kloudkit.testshed.core.bootstrap.docker")
-def test_build_always_builds_and_loads(docker):
+def test_build_always_builds_and_loads_without_provenance(docker):
   docker.image.exists.return_value = True
 
   bootstrap.init_shed_image(
@@ -42,6 +42,7 @@ def test_build_always_builds_and_loads(docker):
   assert kwargs["build_args"] == {"VERSION": "1"}
   assert kwargs["target"] == "runtime"
   assert kwargs["load"] is True
+  assert kwargs["provenance"] is False
   assert kwargs["pull"] is True
 
 
