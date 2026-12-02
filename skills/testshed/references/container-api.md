@@ -39,6 +39,9 @@ def test_missing_file(shed):
     shed.execute("cat /nope", raises=True)
 ```
 
+  A container that no longer exists still fails the test, even with `raises=True`, so a probe
+  doesn't retry it until its timeout.
+
 - `check=False` returns a `Result` instead of failing, on `execute`, `.bash`, `.sh` and `.zsh`.
   Use it instead of `; echo exit=$?`, `|| true` or `2>&1` to read an exit code or stderr:
 

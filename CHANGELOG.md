@@ -9,17 +9,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- ✨ Declare more images in `[tool.testshed.images.<name>]` of `pyproject.toml`: an `image`
+  used as-is, or a `build` (`context`, `dockerfile`, `args`, `target`) rebuilt every session,
+  optionally `from` another image passed as `BASE_IMAGE`
+- ✨ Run declared images by name in `docker_sidecar("db")`, `@shed_config(image="…")` and
+  `shed_container_defaults`, and list them in the `shed_images` fixture
+- ✨ Turn off a `--shed` set in `addopts` with `--no-shed`
+- ✨ Pass build arguments and a target stage to the shed image with `--shed-build-arg` and
+  `--shed-build-target`
 - ✨ Accept a registry with a port in `--shed-image` *(`localhost:5000/app`)*
 - ✨ Take `timeout` on `docker_sidecar` and its module and session variants
 
 ### Changed
 
+- 💥 Take the tag or digest in `--shed-image` *(`ghcr.io/acme/app:tests`)*; `--shed-tag` is gone
+- 💥 Replace `--shed-image-policy` with `--shed-pull-policy`, using Compose's words: `missing`
+  *(was `pull`)*, `never` *(was `require`)*, `build` *(was `rebuild`)* and the new `always`;
+  build-only-if-missing is gone
+- 💥 Rename the `shed_tag` fixture to `shed_image`, and drop `ShedState.tag` and `image_and_tag`
+- 💥 Resolve `--shed-build-context` from the pytest config file's folder, like the other paths
+- 💥 Remove `--shed-tests-dir`, the `test_root` fixture and `ShedState.tests_path`
+- ⚡️ Acquire images once in the xdist controller instead of in every worker
+- ⚡️ Import Docker only when `--shed` is set, so pytest runs without it don't pay ~0.5s
+- 🐛 Load built images into the engine and build overlays with the engine's own builder, so a
+  `docker-container` buildx builder doesn't lose them
+- ⬆️ Bump `playwright` to 1.65.2, the newest release with a server image, and the dev tools
+- 🚨 Enable Ruff's pyupgrade rules and modernize the imports they flag
+- ✅ Cover `Cleanup`, `VolumeManager`, the error handler, `semver`, `print_container_logs`,
+  `downloader`, `shed_deferred` and `docker_module_sidecar`, and drop duplicated tests
 - ⚡️ Skip bootstrap under `--collect-only`, `--help`, `--fixtures` and `--markers`
 - 🥅 Name the last attempt's error when a probe times out
 - 🔇 Print the Ctrl+C cleanup notice only when the session has Docker resources to remove
 - ♻️ Stop setting `_SHED_MUTABLE=true` in containers started with `@shed_mutable()`
 - 🔧 Configure the hooks in `prek.toml`, with Ruff run from the lockfile
-- 💚 Test on Python 3.11 in CI and fail on a stale lockfile
+- 💚 Test on Python 3.11 and 3.15 in CI, and fail on a stale lockfile
+- 🏷️ List Python 3.14 and 3.15 as supported
 
 ### Fixed
 
@@ -35,7 +59,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 🐛 Quote the paths `fs` passes to commands and the URL in `HttpProbe`, so spaces, `$`, `'`
   and `&` work
 - 🐛 Run a `ShellProbe` string command as written, keeping the spaces inside its quotes
-- 🐛 Read `--shed-tag` as a digest only when it contains `:`, so `sha-…` tags work
 - 🐛 Return only the session network's address from `ip()` on a container with several
   networks
 - 🐛 Print the container's logs when `fs.bytes`, `text`, `json`, `yaml` or `toml` fail

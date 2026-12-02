@@ -15,7 +15,7 @@
 ```sh
 # TL-DR; 🧰 Real containers as pytest fixtures
 pip install testshed
-pytest --shed --shed-image=ghcr.io/acme/app
+pytest --shed --shed-image=ghcr.io/acme/app:tests
 ```
 
 ## Documentation

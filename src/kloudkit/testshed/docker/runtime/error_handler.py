@@ -1,7 +1,8 @@
 import contextlib
 import functools
 import re
-from typing import Callable, ParamSpec, TypeVar
+from collections.abc import Callable
+from typing import ParamSpec, TypeVar
 
 from python_on_whales.exceptions import DockerException, NoSuchContainer
 

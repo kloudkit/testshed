@@ -1,8 +1,9 @@
 import os
 import secrets
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Self
 
 
 def _generate_instance_key(project_name: str) -> str:
@@ -23,11 +24,10 @@ def _generate_instance_key(project_name: str) -> str:
 class ShedState:
   instance_key: str
   image: str
-  tag: str
   src_path: Path
-  tests_path: Path
   stubs_path: Path
   container_logs: Callable[[str], None] | None
+  images: dict[str, str] = field(default_factory=dict)
 
   @property
   def labels(self) -> dict[str, str]:
@@ -41,33 +41,23 @@ class ShedState:
 
     return self.instance_key
 
-  @property
-  def image_and_tag(self) -> str:
-    """Fully-qualified Docker testing image for test runs."""
-
-    sep = "@" if ":" in self.tag else ":"
-
-    return f"{self.image}{sep}{self.tag}"
-
   @classmethod
   def create(
     cls,
     project_name: str,
     image: str,
-    tag: str,
     src_path: Path,
-    tests_path: Path,
     stubs_path: Path,
     container_logs: Callable[[str], None] | None,
-  ) -> "ShedState":
+    images: dict[str, str] | None = None,
+  ) -> Self:
     """Create a ShedState instance with a dynamic instance key."""
 
     return cls(
       instance_key=_generate_instance_key(project_name),
       image=image,
-      tag=tag,
       src_path=src_path,
-      tests_path=tests_path,
       stubs_path=stubs_path,
       container_logs=container_logs,
+      images={"shed": image, **(images or {})},
     )

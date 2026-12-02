@@ -18,9 +18,15 @@ def validate_config(config: pytest.Config) -> None:
       "TestShed requires --shed-image to be specified when --shed is enabled"
     )
 
-  if "@" in shed_image or ":" in shed_image.rsplit("/", 1)[-1]:
+  _, at, digest = shed_image.partition("@")
+  _, colon, tag = shed_image.rsplit("/", 1)[-1].rpartition(":")
+
+  if not (digest if at else colon and tag):
     _raise(
-      f"--shed-image [{shed_image}] must not contain a tag or digest."
-      " Pass the tag via --shed-tag instead"
-      " (e.g. --shed-image=ghcr.io/kloudkit/app --shed-tag=pr-563)"
+      f"--shed-image [{shed_image}] needs a tag or digest"
+      " (e.g. ghcr.io/acme/app:tests or ghcr.io/acme/app@sha256:…)"
     )
+
+  for item in config.getoption("shed_build_arg") or []:
+    if not item.partition("=")[0]:
+      _raise(f"--shed-build-arg [{item}] needs a KEY (KEY or KEY=VALUE)")

@@ -1,4 +1,4 @@
-from typing import Generator
+from collections.abc import Generator
 
 from playwright.sync_api import sync_playwright
 

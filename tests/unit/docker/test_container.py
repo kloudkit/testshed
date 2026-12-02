@@ -87,3 +87,34 @@ def test_wait_without_any_probe_raises():
     Container(SimpleNamespace(), probe=ShellProbe(command="true")).wait(
       probe=None
     )
+
+
+def _networked(networks, ip_address="10.0.0.9"):
+  return SimpleNamespace(
+    reload=lambda: None,
+    network_settings=SimpleNamespace(networks=networks, ip_address=ip_address),
+  )
+
+
+def test_ip_prefers_the_session_network():
+  native = _networked(
+    {
+      "other": SimpleNamespace(ip_address="10.0.0.1"),
+      "session": SimpleNamespace(ip_address="10.0.0.2"),
+    }
+  )
+
+  assert Container(native, session_network="session").ip() == "10.0.0.2"
+
+
+def test_ip_falls_back_to_the_first_network():
+  native = _networked({"other": SimpleNamespace(ip_address="10.0.0.1")})
+
+  assert Container(native, session_network="session").ip() == "10.0.0.1"
+
+
+@pytest.mark.parametrize("networks", [None, {}])
+def test_ip_without_networks_uses_the_settings_address(networks):
+  native = _networked(networks)
+
+  assert Container(native, session_network="session").ip() == "10.0.0.9"

@@ -67,28 +67,13 @@ def test_deferred_call_time_overrides_replace(factory):
     factory,
   )
 
-  deploy(envs={"B": "replaced"}, x="new")
+  deploy(envs={"B": "replaced", "C": "added"}, x="new")
 
   factory.assert_called_once_with(
-    envs={"A": "1", "B": "replaced"},
+    envs={"A": "1", "B": "replaced", "C": "added"},
     volumes=(),
     test_name="test_fn",
     x="new",
-  )
-
-
-def test_deferred_envs_override_from_decorator_and_add_new(factory):
-  deploy = _make_deferred_deploy(
-    _config(envs={"EXISTING": "original", "KEEP": "same"}),
-    factory,
-  )
-
-  deploy(envs={"EXISTING": "overridden", "NEW_VAR": "added"})
-
-  factory.assert_called_once_with(
-    envs={"EXISTING": "overridden", "KEEP": "same", "NEW_VAR": "added"},
-    volumes=(),
-    test_name="test_fn",
   )
 
 

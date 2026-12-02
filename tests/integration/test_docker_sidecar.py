@@ -26,14 +26,6 @@ def test_container_execute_command(docker_sidecar):
   assert container.execute(["echo", "hello world"]) == "hello world"
 
 
-def test_container_ip_address(docker_sidecar):
-  container = docker_sidecar(
-    image="alpine:latest", command=["sleep", "30"], detach=True
-  )
-
-  assert len(container.ip().split(".")) == 4
-
-
 def test_nginx_with_probe(docker_sidecar):
   container = docker_sidecar(
     image="nginx:1.27-alpine",

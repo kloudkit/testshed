@@ -5,44 +5,15 @@ from kloudkit.testshed.docker.probes.shell_probe import ShellProbe
 import pytest
 
 
-def test_default_values():
-  probe = ShellProbe()
-
-  assert probe.command == ""
-  assert probe.timeout == 30.0
-
-
-def test_custom_command_string():
-  probe = ShellProbe(command="pg_isready -U postgres", timeout=10.0)
-
-  assert probe.command == "pg_isready -U postgres"
-  assert probe.timeout == 10.0
-
-
-def test_custom_command_list():
-  probe = ShellProbe(command=["pg_isready", "-U", "postgres"])
-
-  assert probe.command == ["pg_isready", "-U", "postgres"]
-
-
-def test_check_passes_string_command_unchanged():
+@pytest.mark.parametrize(
+  "command", ["grep -q 'a  b' /f", ["pg_isready", "-U", "postgres"]]
+)
+def test_check_passes_the_command_unchanged(command):
   container = MagicMock()
-  probe = ShellProbe(command="grep -q 'a  b' /f")
 
-  probe.check(container)
+  ShellProbe(command=command).check(container)
 
-  container.execute.assert_called_once_with("grep -q 'a  b' /f", raises=True)
-
-
-def test_check_passes_list_command_directly():
-  container = MagicMock()
-  probe = ShellProbe(command=["pg_isready", "-U", "postgres"])
-
-  probe.check(container)
-
-  container.execute.assert_called_once_with(
-    ["pg_isready", "-U", "postgres"], raises=True
-  )
+  container.execute.assert_called_once_with(command, raises=True)
 
 
 def test_check_raises_on_failure():

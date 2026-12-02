@@ -1,4 +1,4 @@
-from typing import Generator
+from collections.abc import Generator
 
 from kloudkit.testshed.core.state import ShedState
 from kloudkit.testshed.docker.factory import Factory

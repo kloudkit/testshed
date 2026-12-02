@@ -56,6 +56,7 @@ select = [
   "TC",     # type-checking blocks
   "TID25",  # flake8-tidy-imports
   "TRY002", # prohibit `raise Exception`; use specific exceptions
+  "UP",     # pyupgrade (modern syntax for the target version)
   "W",      # pycodestyle warnings
 ]
 

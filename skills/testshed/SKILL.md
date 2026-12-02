@@ -37,8 +37,10 @@ of every page, each available as raw Markdown) or
 
 ## How TestShed Works
 
-- **One image per session:** `--shed-image` *(no tag)* plus `--shed-tag` *(`tests` by
-  default)*. TestShed pulls or builds it before the first test, as `--shed-image-policy` says.
+- **One shed image per session:** `--shed-image` with a tag or digest
+  *(`ghcr.io/acme/app:tests`)*. TestShed pulls or builds it before the first test, as
+  `--shed-pull-policy` says. More images, used as-is or built on top of it, are declared by
+  name in `[tool.testshed.images]` of `pyproject.toml`.
 - **One network per session:** every container TestShed starts joins it, so containers reach
   each other. Under pytest-xdist each worker gets its own.
 - **Shared by default:** `shed` with no TestShed marker returns one container shared by the
@@ -63,7 +65,8 @@ of every page, each available as raw Markdown) or
 | Share a costly dependency across a module or session    | `docker_module_sidecar` / `docker_session_sidecar` in a fixture |
 | Use a container started outside pytest                  | `shed_attach(name_or_id)`                              |
 | Drive a web UI                                          | `playwright_browser`                                   |
-| Get the image name for a container you start yourself   | `shed_tag`                                             |
+| Get the image name for a container you start yourself   | `shed_image`, or `shed_images[name]`                   |
+| Run a test-only image, or the shed image plus test files | a `[tool.testshed.images]` entry, then its name        |
 
 Every fixture, scope and argument: [fixtures and options](references/fixtures-and-options.md).
 
@@ -176,7 +179,7 @@ Every container from every fixture has the same helpers: see
     `pytest.raises(DockerException, match=...)`, whose `match` searches the whole error,
     stderr included. The exception's `stdout` holds only what the container wrote to stdout.
 12. **Session-scoped overrides stay session-scoped.** Overrides of `shed_container_defaults`
-    and `shed_tag` must use `@pytest.fixture(scope="session")`.
+    must use `@pytest.fixture(scope="session")`.
 13. **Parametrize on the shared container.** `@pytest.mark.parametrize` over a bare `shed` is
     free; with a TestShed marker each case starts a container. Put costly dependencies in a
     module-scoped fixture on `docker_module_sidecar`.
@@ -197,7 +200,7 @@ If Docker isn't reachable from where you run, say so and don't report the tests 
 ```sh
 pytest tests/test_feature.py                               # addopts already carries --shed
 pytest tests/test_feature.py -x --shed-container-logs      # print container logs on failure
-pytest --shed-image-policy=rebuild                         # rebuild the image after changing it
+pytest --shed-pull-policy=build                            # rebuild the image after changing it
 pytest -n auto                                             # parallel, with pytest-xdist
 ```
 
@@ -207,9 +210,10 @@ pytest -n auto                                             # parallel, with pyte
   label=com.kloudkit.testshed` lists its containers; `com.kloudkit.testshed.test` holds the
   test's node ID *(or `shed_default`)*.
 - **Tests that start no containers:** `--shed-skip-bootstrap` skips the image and the network,
-  so a unit-test subset runs without Docker. `shed_attach` doesn't work with it.
-- **`--shed-image` rejected:** it takes no tag, digest or registry port; the tag goes in
-  `--shed-tag` *(a value starting with `sha` is used as a digest)*.
+  so a unit-test subset runs without Docker. `shed_attach` doesn't work with it. For tests
+  that use no TestShed fixture at all, `--no-shed` turns TestShed off over `addopts`.
+- **`--shed-image` rejected:** it needs a tag or digest *(`app:tests`, `app@sha256:…`)*; an
+  untagged reference would mean `latest`.
 
 ## References
 

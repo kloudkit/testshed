@@ -12,7 +12,7 @@ Fixtures and markers exist only when `--shed` is passed.
 | `shed_attach`            | function | `shed_attach(name_or_id)`: wraps a running container you manage.              |
 | `shed_default`           | session  | The shared container `shed` returns without markers.                          |
 | `shed_factory`           | function | `shed_factory(**kwargs)`: starts a shed container, defaults merged in.        |
-| `docker_sidecar`         | function | `docker_sidecar(image, **kwargs)`: starts a container from any image.         |
+| `docker_sidecar`         | function | `docker_sidecar(image, **kwargs)`: starts a container from any image or name. |
 | `docker_module_sidecar`  | module   | Same as `docker_sidecar`, removed after the module.                           |
 | `docker_session_sidecar` | session  | Same as `docker_sidecar`, removed after the session.                          |
 | `playwright_browser`     | session  | A Playwright `Browser` connected to Chromium in a container.                  |
@@ -40,9 +40,9 @@ Fixtures and markers exist only when `--shed` is passed.
 | Fixture                   | Scope    | Returns                                                                     |
 | ------------------------- | -------- | --------------------------------------------------------------------------- |
 | `shed_container_defaults` | session  | `{}`; override it to set defaults for every `shed` container.               |
-| `shed_tag`                | session  | The image used, as `image:tag` or `image@sha256:…`; override to swap it.    |
-| `shed_state`              | session  | The session's settings: image, tag, network, labels and paths.              |
-| `test_root`               | session  | The tests directory, as an absolute path *(`--shed-tests-dir`)*.            |
+| `shed_image`              | session  | The shed image, as given to `--shed-image`.                                 |
+| `shed_images`             | session  | Every image by name, `shed` included, as `{name: reference}`.               |
+| `shed_state`              | session  | The session's settings: image, images, network, labels and paths.           |
 | `project_root`            | session  | The source directory, as an absolute path *(`--shed-src-dir`)*.             |
 | `downloader`              | function | `downloader(url, output)`: downloads into `tmp_path`, returns the `Path`.   |
 
@@ -99,19 +99,18 @@ A directory works as a source too.
 
 ## Command-Line Options
 
-Paths are relative to the pytest config's directory, except `--shed-build-context`, which is
-relative to the current directory.
+Paths are relative to the pytest config's directory.
 
 | Option                       | Default                       | Description                                                       |
 | ---------------------------- | ----------------------------- | ----------------------------------------------------------------- |
-| `--shed`                     | off                           | Enable TestShed.                                                  |
-| `--shed-image IMAGE`         | none, required                | Image repository, without a tag.                                  |
-| `--shed-tag TAG\|SHA`        | `tests`                       | Image tag, or a digest *(`sha256:…`)*.                            |
-| `--shed-image-policy POLICY` | `pull`                        | `pull`, `build`, `require` or `rebuild`.                          |
+| `--shed`, `--no-shed`        | off                           | Enable TestShed; `--no-shed` turns off an `addopts` `--shed`.     |
+| `--shed-image IMAGE`         | none, required                | Image with a tag or digest *(`ghcr.io/acme/app:tests`)*.          |
+| `--shed-pull-policy POLICY`  | `missing`                     | `missing`, `always`, `never` or `build`.                          |
 | `--shed-build-context DIR`   | the pytest config's directory | Build context for builds.                                         |
 | `--shed-dockerfile FILE`     | `Dockerfile`                  | Dockerfile, relative to the build context.                        |
+| `--shed-build-target STAGE`  | none                          | Dockerfile stage to build.                                        |
+| `--shed-build-arg KEY[=VAL]` | none, repeatable              | Build argument; a bare `KEY` reads the environment.               |
 | `--shed-src-dir DIR`         | `src`                         | Source directory, for `project_root`.                             |
-| `--shed-tests-dir DIR`       | `tests`                       | Tests directory, for `test_root`.                                 |
 | `--shed-stubs-dir DIR`       | `tests/stubs`                 | Where relative volume sources resolve.                            |
 | `--shed-skip-bootstrap`      | off                           | Skip the image and network, for tests that start no containers.   |
 | `--shed-container-logs`      | off                           | Print container logs when a command or probe fails a test.        |

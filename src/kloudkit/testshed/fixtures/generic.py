@@ -7,13 +7,6 @@ import pytest
 
 
 @pytest.fixture(scope="session")
-def test_root(shed_state: ShedState) -> Path:
-  """Absolute path to the tests root."""
-
-  return shed_state.tests_path
-
-
-@pytest.fixture(scope="session")
 def project_root(shed_state: ShedState) -> Path:
   """Absolute path to the project source root."""
 

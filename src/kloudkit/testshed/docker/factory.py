@@ -34,7 +34,7 @@ class Factory:
     probe = Probe.resolve(probe, ..., timeout)
 
     container = container_class.run(
-      image,
+      self._state.images.get(image, image),
       remove=not detach,
       labels=self._prepare_labels(test_name),
       detach=detach,
