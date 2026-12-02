@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-02
+
 ### Changed
 
 - 🔧 Build images without provenance attestations, so a built image pushes as a single
@@ -298,7 +300,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   container factory
 - 💻 Pick a free host port for published ports
 
-[Unreleased]: https://github.com/kloudkit/testshed/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/kloudkit/testshed/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/kloudkit/testshed/releases/tag/v0.1.1
 [0.1.0]: https://github.com/kloudkit/testshed/releases/tag/v0.1.0
 [0.0.27]: https://github.com/kloudkit/testshed/releases/tag/v0.0.27
 [0.0.26]: https://github.com/kloudkit/testshed/releases/tag/v0.0.26
