@@ -302,9 +302,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/17/f6/f3064179ce394e3013e95d0c04b9c479893b0ae59cba2a3da35e82618065/coverage-7.18.0-py3-none-any.whl", hash = "sha256:b4f867fe47373534b6caed43cbe3882a0f14766aa272e448a1cfc78595538185", size = 222287, upload-time = "2026-11-29T20:36:42.892Z" },
 ]
 
-[package.optional-dependencies]
-toml = []
-
 [[package]]
 name = "greenlet"
 version = "3.5.6"
@@ -636,7 +633,7 @@ name = "pytest-cov"
 version = "7.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "coverage", extra = ["toml"] },
+    { name = "coverage" },
     { name = "pluggy" },
     { name = "pytest" },
 ]
@@ -788,6 +785,23 @@ dev = [
     { name = "prek" },
     { name = "pytest-cov" },
     { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "playwright", specifier = "==1.65.2" },
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "python-on-whales", specifier = ">=0.81.0,<1.0.0" },
+    { name = "pyyaml", specifier = ">=6.0.4,<7.0.0" },
+    { name = "requests", specifier = ">=2.34.2,<3.0.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "coverage", specifier = ">=7.18.0" },
+    { name = "prek", specifier = ">=0.6.0" },
+    { name = "pytest-cov", specifier = ">=7.1.0" },
+    { name = "ruff", specifier = ">=0.17.6" },
 ]
 
 [[package]]
