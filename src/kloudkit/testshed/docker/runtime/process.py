@@ -17,10 +17,10 @@ class Process(Wrapper["Container"]):
       int(pid): value.replace("\0", " ").strip() for pid, _, value in entries
     }
 
-  def _pid(self, target: int | str, full: bool) -> int:
-    """Resolve a PID, or the first PID matching a process name."""
+  def _pid(self, target: int | str, full: bool) -> int | str:
+    """Resolve a PID, `self`, or the first PID matching a process name."""
 
-    if isinstance(target, int):
+    if isinstance(target, int) or target == "self":
       return target
 
     pids = self.pids(target, full=full)
@@ -29,13 +29,6 @@ class Process(Wrapper["Container"]):
       raise LookupError(f"no running process named {target!r}")
 
     return pids[0]
-
-  def _environ(self, pid: int | str, **kwargs) -> dict[str, str]:
-    """Read `/proc/<pid>/environ` as a dict."""
-
-    raw = self._wrapped.execute(f"cat /proc/{pid}/environ", **kwargs)
-
-    return dict(entry.partition("=")[::2] for entry in raw.split("\0") if entry)
 
   def pids(self, name: str, *, full: bool = False) -> tuple[int, ...]:
     """Retrieve PIDs by process name, or by command line with `full=True`."""
@@ -66,4 +59,7 @@ class Process(Wrapper["Container"]):
   ) -> dict[str, str]:
     """Retrieve the environment of a PID or process name as a dict."""
 
-    return self._environ(self._pid(target, full), **kwargs)
+    pid = self._pid(target, full)
+    raw = self._wrapped.execute(f"cat /proc/{pid}/environ", **kwargs)
+
+    return dict(entry.partition("=")[::2] for entry in raw.split("\0") if entry)

@@ -9,8 +9,8 @@ class ContainerConfig:
   envs: dict[str, str]
   volumes: tuple[str, ...]
   args: dict[str, str]
-  mutable: bool
   test_name: str
+  mutable: bool = False
 
   @property
   def has_overrides(self) -> bool:

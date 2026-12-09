@@ -190,14 +190,6 @@ def test_http_status_fails_without_curl(shell):
     Container(_native()).http_status("localhost")
 
 
-def test_wait_returns_once_the_probe_passes():
-  native = _native()
-
-  assert Container(native).wait(_Probe(timeout=1.0)) is None
-
-  native.reload.assert_not_called()
-
-
 def test_wait_uses_the_probe_the_container_started_with():
   probe = _Probe(errors=[RuntimeError("not yet")], timeout=5.0)
 
@@ -206,97 +198,11 @@ def test_wait_uses_the_probe_the_container_started_with():
   assert probe.errors == []
 
 
-def test_wait_fails_with_the_probe_message_on_timeout():
-  probe = _Probe(errors=[RuntimeError("not ready")] * 100, timeout=0.3)
-
-  with pytest.raises(pytest.fail.Exception) as error:
-    Container(_native()).wait(probe)
-
-  assert "Probe was not ready within 0.3s\nLast attempt: not ready" in str(
-    error.value
-  )
-
-
 def test_wait_timeout_overrides_the_probe_timeout():
   probe = _Probe(errors=[RuntimeError("no")] * 100, timeout=30.0)
 
   with pytest.raises(pytest.fail.Exception, match="within 0.2s"):
     Container(_native()).wait(probe, timeout=0.2)
-
-
-def test_wait_fails_at_once_with_exit_code_and_logs_when_container_exits():
-  native = _native(running=False, exit_code=3)
-  probe = _Probe(errors=[RuntimeError("no")], timeout=30.0)
-
-  with pytest.raises(pytest.fail.Exception) as error:
-    Container(native).wait(probe)
-
-  message = str(error.value)
-
-  assert "Container exited with code 3 while waiting" in message
-  assert "Probe was not ready" in message
-  assert "boom" in message
-  native.logs.assert_any_call(tail=Container.LOG_TAIL)
-
-
-def test_wait_omits_the_log_section_when_logs_are_empty():
-  native = _native(running=False, exit_code=1, logs="")
-
-  with pytest.raises(pytest.fail.Exception) as error:
-    Container(native).wait(_Probe(errors=[RuntimeError("no")]))
-
-  assert "last 20 lines" not in str(error.value)
-
-
-def test_wait_keeps_waiting_when_state_is_unavailable():
-  native = _native()
-  native.reload.side_effect = RuntimeError("inspect failed")
-  probe = _Probe(errors=[RuntimeError("no")] * 100, timeout=0.3)
-
-  with pytest.raises(pytest.fail.Exception, match="not ready within"):
-    Container(native).wait(probe)
-
-
-def test_wait_prints_full_logs_when_asked():
-  printer = Mock()
-  container = Container(
-    _native(running=False, exit_code=2),
-    shed=SimpleNamespace(container_logs=printer),
-  )
-
-  with pytest.raises(pytest.fail.Exception):
-    container.wait(_Probe(errors=[RuntimeError("no")]))
-
-  printer.assert_called_once_with("boom\n")
-
-
-def test_wait_returns_the_first_truthy_value_of_a_function():
-  values = iter([0, None, "ready"])
-
-  assert Container(_native()).wait(lambda: next(values)) == "ready"
-
-
-def test_wait_retries_a_function_that_raises():
-  calls = iter([RuntimeError("not yet"), 5])
-
-  def check():
-    value = next(calls)
-
-    if isinstance(value, Exception):
-      raise value
-
-    return value
-
-  assert Container(_native()).wait(check) == 5
-
-
-def test_wait_fails_when_a_function_stays_falsy():
-  with pytest.raises(pytest.fail.Exception) as error:
-    Container(_native()).wait(lambda: False, timeout=0.2)
-
-  assert "Condition was not met within 0.2s\nLast attempt: False" in str(
-    error.value
-  )
 
 
 def test_wait_without_any_probe_raises():

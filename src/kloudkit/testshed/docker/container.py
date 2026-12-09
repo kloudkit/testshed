@@ -1,5 +1,4 @@
 import contextlib
-import time
 from collections.abc import Callable
 from types import EllipsisType
 from typing import Any, NoReturn
@@ -9,6 +8,7 @@ from python_on_whales.exceptions import NoSuchContainer
 
 from kloudkit.testshed.core.wrapper import Wrapper
 from kloudkit.testshed.docker.probes.probe import Probe
+from kloudkit.testshed.docker.probes.readiness_check import ReadinessCheck
 from kloudkit.testshed.docker.runtime.file_system import FileSystem
 from kloudkit.testshed.docker.runtime.process import Process
 from kloudkit.testshed.docker.runtime.shell import Result, Shell
@@ -17,9 +17,6 @@ import pytest
 
 
 class Container(Wrapper[NativeContainer]):
-  LOG_TAIL = 20
-  WAIT_TIMEOUT = 30.0
-
   def ip(self) -> str:
     """Retrieve the container's address on the session's network."""
 
@@ -41,7 +38,7 @@ class Container(Wrapper[NativeContainer]):
   def env(self, name: str | None = None, **kwargs) -> dict | str | None:
     """Retrieve the environment commands see, after shell activation."""
 
-    environ = self.proc._environ("self", **kwargs)
+    environ = self.proc.environ("self", **kwargs)
 
     return environ if name is None else environ.get(name)
 
@@ -117,41 +114,7 @@ class Container(Wrapper[NativeContainer]):
     if check is None:
       raise ValueError("no probe to wait for: pass one, or start with one")
 
-    if isinstance(check, Probe):
-      probe = check
-      timeout = probe.timeout if timeout is None else timeout
-      message = probe.failure_message
-
-      def attempt() -> bool:
-        probe.check(self)
-
-        return True
-
-    else:
-      timeout = self.WAIT_TIMEOUT if timeout is None else timeout
-      message = "Condition was not met"
-      attempt = check
-
-    deadline = time.monotonic() + timeout
-
-    while True:
-      try:
-        if value := attempt():
-          return None if isinstance(check, Probe) else value
-
-        detail = repr(value)
-      except Exception as error:
-        detail = str(error)
-
-      exit_code = self._exit_code()
-
-      if exit_code is not None:
-        self._fail(self._exited_message(exit_code, message))
-
-      if time.monotonic() >= deadline:
-        self._fail(f"{message} within {timeout}s\nLast attempt: {detail}")
-
-      time.sleep(0.1)
+    return ReadinessCheck(self, check, timeout=timeout).wait()
 
   @property
   def fs(self) -> FileSystem:
@@ -164,32 +127,6 @@ class Container(Wrapper[NativeContainer]):
     """Higher order process inspection."""
 
     return Process(self)
-
-  def _exit_code(self) -> int | None:
-    """Exit code of the container once it stopped, `None` while it runs."""
-
-    try:
-      self._wrapped.reload()
-      state = self._wrapped.state
-    except Exception:
-      return None
-
-    return None if state.running else state.exit_code
-
-  def _exited_message(self, exit_code: int, waiting_for: str) -> str:
-    """Failure message for a container that exited while being waited on."""
-
-    message = (
-      f"Container exited with code {exit_code} while waiting: {waiting_for}"
-    )
-
-    with contextlib.suppress(Exception):
-      logs = self._wrapped.logs(tail=self.LOG_TAIL).rstrip()
-
-      if logs:
-        message += f"\n--- last {self.LOG_TAIL} lines of its logs ---\n{logs}"
-
-    return message
 
   def _fail(self, message: str) -> NoReturn:
     """Fail the test, printing the container's logs when asked to."""
