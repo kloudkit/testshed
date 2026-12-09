@@ -165,7 +165,7 @@ Every container from every fixture has the same helpers: see
 7. **Probes run inside the container.** `HttpProbe` needs `curl` in the image *(or
    `command="wget -qO-"`)* and, with curl, accepts any HTTP status; `command="curl -f"`
    requires a success. A custom probe's `check` must raise:
-   run commands with `check=False` and raise when the result isn't `ok`. In some images
+   run commands with `check=False` and raise `result.failure` when the result isn't `ok`. In some images
    `localhost` resolves to `::1` first; for a service listening on IPv4 only, use `127.0.0.1`
    *(`HttpProbe("http://127.0.0.1:8080/health")`)*.
 8. **Reach containers from containers.** Point one container at another with `other.ip()`

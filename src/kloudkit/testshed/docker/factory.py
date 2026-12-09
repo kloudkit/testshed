@@ -7,11 +7,7 @@ from kloudkit.testshed.core.state import ShedState
 from kloudkit.testshed.docker.container import Container
 from kloudkit.testshed.docker.probes.probe import Probe
 from kloudkit.testshed.docker.runtime.cleanup import Cleanup
-from kloudkit.testshed.docker.runtime.shell import (
-  Result,
-  describe_failure,
-  result_of,
-)
+from kloudkit.testshed.docker.runtime.shell import Result
 from kloudkit.testshed.docker.volumes.volume_manager import VolumeManager
 
 import pytest
@@ -80,13 +76,13 @@ class Factory:
     try:
       result = Result(0, docker.run(image, remove=True, **options), "")
     except DockerException as error:
-      result = result_of(error)
+      result = Result.from_error(error)
 
     if not check:
       return result
 
     if not result.ok:
-      pytest.fail(describe_failure(result), pytrace=False)
+      pytest.fail(result.failure, pytrace=False)
 
     return result.stdout
 

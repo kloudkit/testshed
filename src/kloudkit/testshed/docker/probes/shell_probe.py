@@ -2,7 +2,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kloudkit.testshed.docker.probes.probe import Probe
-from kloudkit.testshed.docker.runtime.shell import describe_failure
 
 
 if TYPE_CHECKING:
@@ -19,7 +18,7 @@ class ShellProbe(Probe):
     result = container.execute(self.command, check=False)
 
     if not result.ok:
-      raise RuntimeError(describe_failure(result))
+      raise RuntimeError(result.failure)
 
   @property
   def failure_message(self) -> str:

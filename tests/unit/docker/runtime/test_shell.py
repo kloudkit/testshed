@@ -1,14 +1,10 @@
+import shlex
 from unittest.mock import Mock
 
 from python_on_whales.client_config import Command
 from python_on_whales.exceptions import DockerException, NoSuchContainer
 
-from kloudkit.testshed.docker.runtime.shell import (
-  Result,
-  describe_failure,
-  docker_exec,
-  result_of,
-)
+from kloudkit.testshed.docker.runtime.shell import Result, Shell
 
 import pytest
 
@@ -22,8 +18,8 @@ def _error(stdout=b"", stderr=b"", return_code=1, kind=DockerException):
   )
 
 
-def _native():
-  return Mock(id="abc", docker_cmd=Command(["docker"]))
+def _shell():
+  return Shell(Mock(id="abc", docker_cmd=Command(["docker"])))
 
 
 @pytest.fixture
@@ -53,18 +49,20 @@ def test_result_output_joins_the_streams(stdout, stderr, expected):
   assert Result(1, stdout, stderr).output == expected
 
 
-def test_result_of_keeps_the_code_and_streams():
-  assert result_of(_error(b"out\n", b"err\n", 3)) == Result(3, "out", "err")
+def test_result_from_error_keeps_the_code_and_streams():
+  assert Result.from_error(_error(b"out\n", b"err\n", 3)) == Result(
+    3, "out", "err"
+  )
 
 
-def test_result_of_handles_missing_streams():
-  assert result_of(_error(None, None)) == Result(1, "", "")
+def test_result_from_error_handles_missing_streams():
+  assert Result.from_error(_error(None, None)) == Result(1, "", "")
 
 
 def test_failure_uses_stderr():
   result = Result(1, "", "cat: can't open '/nope': No such file\n")
 
-  assert describe_failure(result) == "cat: can't open '/nope': No such file"
+  assert result.failure == "cat: can't open '/nope': No such file"
 
 
 def test_failure_strips_the_oci_prefix_from_stdout():
@@ -75,25 +73,25 @@ def test_failure_strips_the_oci_prefix_from_stdout():
     "",
   )
 
-  assert describe_failure(result) == (
+  assert result.failure == (
     'exec: "nope": executable file not found in $PATH: unknown'
   )
 
 
 def test_failure_prefers_stderr():
-  assert describe_failure(Result(1, "some stdout", "the error")) == "the error"
+  assert Result(1, "some stdout", "the error").failure == "the error"
 
 
 def test_failure_without_output():
-  assert describe_failure(Result(1, "", "")) == "Command failed"
+  assert Result(1, "", "").failure == "Command failed"
 
 
-def test_docker_exec_builds_the_command(run):
+def test_execute_builds_the_command(run):
   run.return_value = ("out", "err")
 
-  result = docker_exec(
-    _native(),
-    ["sh", "-c", "true"],
+  result = _shell().execute(
+    "true",
+    shell="bash -l",
     user="app",
     envs={"A": "1"},
     workdir="/w",
@@ -112,26 +110,42 @@ def test_docker_exec_builds_the_command(run):
     "--env",
     "A=1",
     "abc",
-    "sh",
+    "bash",
+    "-l",
     "-c",
     "true",
   ]
 
 
-def test_docker_exec_leaves_out_unset_options(run):
-  docker_exec(_native(), ["true"])
+def test_execute_runs_through_sh_without_options(run):
+  _shell().execute("echo hi")
 
-  assert run.call_args.args[0] == ["docker", "exec", "abc", "true"]
+  assert run.call_args.args[0] == [
+    "docker",
+    "exec",
+    "abc",
+    "sh",
+    "-c",
+    "echo hi",
+  ]
 
 
-def test_docker_exec_returns_a_failed_result(run):
+def test_execute_quotes_a_list_command(run):
+  command = ["printf", "%s|", "a b", "c;d"]
+
+  _shell().execute(command)
+
+  assert run.call_args.args[0][-1] == shlex.join(command)
+
+
+def test_execute_returns_a_failed_result(run):
   run.side_effect = _error(b"", b"boom\n", 2)
 
-  assert docker_exec(_native(), ["false"]) == Result(2, "", "boom")
+  assert _shell().execute("false") == Result(2, "", "boom")
 
 
-def test_docker_exec_raises_for_a_missing_container(run):
+def test_execute_raises_for_a_missing_container(run):
   run.side_effect = _error(kind=NoSuchContainer)
 
   with pytest.raises(NoSuchContainer):
-    docker_exec(_native(), ["true"])
+    _shell().execute("true")

@@ -100,8 +100,9 @@ class FileProbe(Probe):
     return f"{self.path} did not appear"
 ```
 
-Inside `check`, run commands with `check=False` and raise yourself: a plain `execute` fails
-the test on the first failed attempt instead of retrying.
+Inside `check`, run commands with `check=False` and raise when the result isn't `ok`
+*(`raise RuntimeError(result.failure)`)*: a plain `execute` fails the test on the first
+failed attempt instead of retrying.
 Leave the timeout out of `failure_message`: TestShed adds `within <timeout>s`.
 
 ## When a Probe Times Out

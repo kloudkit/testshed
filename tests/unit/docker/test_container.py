@@ -1,7 +1,6 @@
-import shlex
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock, Mock, call
 
 from python_on_whales.exceptions import NoSuchContainer
 
@@ -34,18 +33,24 @@ def _native(*, running=True, exit_code=0, logs="boom\n"):
 
 
 @pytest.fixture
-def docker_exec(monkeypatch):
-  docker_exec = Mock(return_value=Result(0, "out", ""))
+def shell(monkeypatch):
+  shell = Mock()
+  shell.execute.return_value = Result(0, "out", "")
 
   monkeypatch.setattr(
-    "kloudkit.testshed.docker.container.docker_exec", docker_exec
+    "kloudkit.testshed.docker.container.Shell", Mock(return_value=shell)
   )
 
-  return docker_exec
+  return shell
 
 
-def _argv(docker_exec):
-  return docker_exec.call_args.args[1]
+def _execution(command, *, shell=None, user=None, **kwargs):
+  return call(
+    command,
+    shell=shell,
+    user=user,
+    **{"envs": None, "workdir": None, "detach": False, **kwargs},
+  )
 
 
 def test_container_repr_uses_name_and_short_id():
@@ -80,75 +85,65 @@ def test_container_repr_falls_back_to_wrapped_repr():
   assert repr(container) == f"Container({native!r})"
 
 
-def test_execute_runs_through_sh_by_default(docker_exec):
+def test_execute_runs_without_defaults(shell):
   assert Container(_native()).execute("echo hi") == "out"
 
-  assert _argv(docker_exec) == ["sh", "-c", "echo hi"]
-  assert docker_exec.call_args.kwargs["user"] is None
+  assert shell.execute.call_args == _execution("echo hi")
 
 
-def test_execute_uses_the_exec_defaults(docker_exec):
+def test_execute_uses_the_exec_defaults(shell):
   container = Container(_native(), exec={"user": "app", "shell": "zsh -li"})
 
   container.execute("echo hi")
 
-  assert _argv(docker_exec) == ["zsh", "-li", "-c", "echo hi"]
-  assert docker_exec.call_args.kwargs["user"] == "app"
+  assert shell.execute.call_args == _execution(
+    "echo hi", shell="zsh -li", user="app"
+  )
 
 
-def test_execute_overrides_the_exec_defaults_per_call(docker_exec):
+def test_execute_overrides_the_exec_defaults_per_call(shell):
   container = Container(_native(), exec={"user": "app", "shell": "zsh -li"})
 
   container.execute("echo hi", user="root", shell="bash")
 
-  assert _argv(docker_exec) == ["bash", "-c", "echo hi"]
-  assert docker_exec.call_args.kwargs["user"] == "root"
-
-
-def test_execute_user_none_runs_as_the_image_user(docker_exec):
-  Container(_native(), exec={"user": "app"}).execute("id -u", user=None)
-
-  assert docker_exec.call_args.kwargs["user"] is None
-
-
-def test_execute_quotes_a_list_command(docker_exec):
-  command = ["printf", "%s|", "a b", "c;d"]
-
-  Container(_native()).execute(command)
-
-  assert _argv(docker_exec) == ["sh", "-c", shlex.join(command)]
-
-
-def test_execute_passes_envs_workdir_and_detach(docker_exec):
-  Container(_native()).execute(
-    "true", envs={"A": "1"}, workdir="/w", detach=True
+  assert shell.execute.call_args == _execution(
+    "echo hi", shell="bash", user="root"
   )
 
-  assert docker_exec.call_args.kwargs == {
-    "user": None,
-    "envs": {"A": "1"},
-    "workdir": "/w",
-    "detach": True,
-  }
+
+def test_execute_user_none_runs_as_the_image_user(shell):
+  Container(_native(), exec={"user": "app"}).execute("id -u", user=None)
+
+  assert shell.execute.call_args.kwargs["user"] is None
 
 
-def test_execute_check_false_returns_the_result(docker_exec):
-  docker_exec.return_value = Result(2, "out", "err")
+def test_execute_passes_envs_workdir_and_detach(shell):
+  Container(_native()).execute(
+    ["true"], envs={"A": "1"}, workdir="/w", detach=True
+  )
+
+  assert shell.execute.call_args == _execution(
+    ["true"], envs={"A": "1"}, workdir="/w", detach=True
+  )
+
+
+def test_execute_check_false_returns_the_result(shell):
+  shell.execute.return_value = Result(2, "out", "err")
 
   assert Container(_native()).execute("false", check=False) == Result(
     2, "out", "err"
   )
 
 
-def test_execute_fails_the_test_with_stderr(docker_exec):
-  docker_exec.return_value = Result(1, "", "boom")
+def test_execute_fails_the_test_with_stderr(shell):
+  shell.execute.return_value = Result(1, "", "boom")
 
   with pytest.raises(pytest.fail.Exception, match="boom"):
     Container(_native()).execute("false")
 
 
-def test_execute_failure_prints_the_logs_when_asked(docker_exec):
-  docker_exec.return_value = Result(1, "", "boom")
+def test_execute_failure_prints_the_logs_when_asked(shell):
+  shell.execute.return_value = Result(1, "", "boom")
   printer = Mock()
   container = Container(_native(), shed=SimpleNamespace(container_logs=printer))
 
@@ -159,37 +154,37 @@ def test_execute_failure_prints_the_logs_when_asked(docker_exec):
 
 
 @pytest.mark.parametrize("check", [True, False])
-def test_execute_fails_the_test_for_a_missing_container(docker_exec, check):
-  docker_exec.side_effect = NoSuchContainer([], 1, b"", b"gone")
+def test_execute_fails_the_test_for_a_missing_container(shell, check):
+  shell.execute.side_effect = NoSuchContainer([], 1, b"", b"gone")
 
   with pytest.raises(pytest.fail.Exception):
     Container(_native()).execute("true", check=check)
 
 
-def test_whoami_runs_whoami(docker_exec):
-  docker_exec.return_value = Result(0, "app", "")
+def test_whoami_runs_whoami(shell):
+  shell.execute.return_value = Result(0, "app", "")
 
   assert Container(_native()).whoami() == "app"
-  assert _argv(docker_exec) == ["sh", "-c", "whoami"]
+  assert shell.execute.call_args.args[0] == ["whoami"]
 
 
 @pytest.mark.parametrize(
   ("result", "status"),
   [(Result(0, "200", ""), 200), (Result(7, "000", ""), 0)],
 )
-def test_http_status(docker_exec, result, status):
-  docker_exec.return_value = result
+def test_http_status(shell, result, status):
+  shell.execute.return_value = result
 
   assert Container(_native()).http_status("localhost:8080", "-k") == status
 
-  command = shlex.split(_argv(docker_exec)[2])
+  command = shell.execute.call_args.args[0]
 
   assert command[:2] == ["curl", "-s"]
   assert command[-4:] == ["--max-time", "10", "-k", "localhost:8080"]
 
 
-def test_http_status_fails_without_curl(docker_exec):
-  docker_exec.return_value = Result(127, "", "sh: curl: not found")
+def test_http_status_fails_without_curl(shell):
+  shell.execute.return_value = Result(127, "", "sh: curl: not found")
 
   with pytest.raises(pytest.fail.Exception, match="curl: not found"):
     Container(_native()).http_status("localhost")

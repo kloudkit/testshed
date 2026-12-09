@@ -1,5 +1,4 @@
 import contextlib
-import shlex
 import time
 from collections.abc import Callable
 from types import EllipsisType
@@ -12,11 +11,7 @@ from kloudkit.testshed.core.wrapper import Wrapper
 from kloudkit.testshed.docker.probes.probe import Probe
 from kloudkit.testshed.docker.runtime.file_system import FileSystem
 from kloudkit.testshed.docker.runtime.process import Process
-from kloudkit.testshed.docker.runtime.shell import (
-  Result,
-  describe_failure,
-  docker_exec,
-)
+from kloudkit.testshed.docker.runtime.shell import Result, Shell
 
 import pytest
 
@@ -64,15 +59,11 @@ class Container(Wrapper[NativeContainer]):
     """Run a command through the container's shell."""
 
     defaults = self._get("exec") or {}
-    shell = shell or defaults.get("shell") or "sh"
-
-    if not isinstance(command, str):
-      command = shlex.join(command)
 
     try:
-      result = docker_exec(
-        self._wrapped,
-        [*shlex.split(shell), "-c", command],
+      result = Shell(self._wrapped).execute(
+        command,
+        shell=shell or defaults.get("shell"),
         user=defaults.get("user") if user is ... else user,
         envs=envs,
         workdir=workdir,
@@ -85,7 +76,7 @@ class Container(Wrapper[NativeContainer]):
       return result
 
     if not result.ok:
-      self._fail(describe_failure(result))
+      self._fail(result.failure)
 
     return result.stdout
 
@@ -109,7 +100,7 @@ class Container(Wrapper[NativeContainer]):
     )
 
     if not result.stdout.isdigit():
-      self._fail(describe_failure(result))
+      self._fail(result.failure)
 
     return int(result.stdout)
 

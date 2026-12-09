@@ -1,9 +1,12 @@
 import re
+import shlex
 from dataclasses import dataclass
 
 from python_on_whales import Container as NativeContainer
 from python_on_whales.exceptions import DockerException, NoSuchContainer
 from python_on_whales.utils import run
+
+from kloudkit.testshed.core.wrapper import Wrapper
 
 
 _OCI_PREFIX = re.compile(
@@ -18,6 +21,16 @@ class Result:
   stdout: str
   stderr: str
 
+  @classmethod
+  def from_error(cls, error: DockerException) -> "Result":
+    """Build the result of a failed Docker command."""
+
+    return cls(
+      error.return_code,
+      (error.stdout or "").removesuffix("\n"),
+      (error.stderr or "").removesuffix("\n"),
+    )
+
   @property
   def ok(self) -> bool:
     """Whether the command exited with `0`."""
@@ -30,49 +43,44 @@ class Result:
 
     return "\n".join(part for part in (self.stdout, self.stderr) if part)
 
+  @property
+  def failure(self) -> str:
+    """The error a failed command reports, fit to show a user."""
 
-def result_of(error: DockerException) -> Result:
-  """Turn a failed Docker command into its `Result`."""
-
-  return Result(
-    error.return_code,
-    (error.stdout or "").removesuffix("\n"),
-    (error.stderr or "").removesuffix("\n"),
-  )
-
-
-def describe_failure(result: Result) -> str:
-  """Describe a failed command with a clean, user-facing message."""
-
-  return (
-    result.stderr.strip()
-    or _OCI_PREFIX.sub("", result.stdout.strip())
-    or "Command failed"
-  )
+    return (
+      self.stderr.strip()
+      or _OCI_PREFIX.sub("", self.stdout.strip())
+      or "Command failed"
+    )
 
 
-def docker_exec(
-  container: NativeContainer,
-  argv: list[str],
-  *,
-  user: str | None = None,
-  envs: dict[str, str] | None = None,
-  workdir: str | None = None,
-  detach: bool = False,
-) -> Result:
-  """Run `docker exec` and keep the exit code, stdout and stderr."""
+class Shell(Wrapper[NativeContainer]):
+  def execute(
+    self,
+    command: str | list[str],
+    *,
+    shell: str | None = None,
+    user: str | None = None,
+    envs: dict[str, str] | None = None,
+    workdir: str | None = None,
+    detach: bool = False,
+  ) -> Result:
+    """Run a command through a shell with `docker exec`."""
 
-  cmd = container.docker_cmd + ["exec"]
+    if not isinstance(command, str):
+      command = shlex.join(command)
 
-  cmd.add_flag("--detach", detach)
-  cmd.add_simple_arg("--user", user)
-  cmd.add_simple_arg("--workdir", workdir)
-  cmd.add_args_mapping("--env", envs or {})
-  cmd += [container.id, *argv]
+    cmd = self._wrapped.docker_cmd + ["exec"]
 
-  try:
-    return Result(0, *run(cmd, return_stderr=True))
-  except NoSuchContainer:
-    raise
-  except DockerException as error:
-    return result_of(error)
+    cmd.add_flag("--detach", detach)
+    cmd.add_simple_arg("--user", user)
+    cmd.add_simple_arg("--workdir", workdir)
+    cmd.add_args_mapping("--env", envs or {})
+    cmd += [self._wrapped.id, *shlex.split(shell or "sh"), "-c", command]
+
+    try:
+      return Result(0, *run(cmd, return_stderr=True))
+    except NoSuchContainer:
+      raise
+    except DockerException as error:
+      return Result.from_error(error)

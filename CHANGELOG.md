@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ✨ Combine markers on a module, a class and a test: `envs` merge, `volumes` add up and every
   other setting comes from the nearest level
 - ✨ Join stdout and stderr with `Result.output`
+- ✨ Read the error a failed command reports with `Result.failure`
 - ✨ Look up `proc.cmdline` and `proc.environ` by PID or by process name
 
 ### Changed

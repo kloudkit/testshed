@@ -10,7 +10,7 @@ from python_on_whales import docker
 from python_on_whales.exceptions import DockerException
 
 from kloudkit.testshed.core.wrapper import Wrapper
-from kloudkit.testshed.docker.runtime.shell import describe_failure, result_of
+from kloudkit.testshed.docker.runtime.shell import Result
 
 
 _GLOB = re.compile(r"(\*|\?|\[[!^]?[\w.-]+\])")
@@ -68,7 +68,7 @@ class FileSystem(Wrapper["Container"]):
       try:
         docker.copy((self._wrapped.id, path), tmp_file.name)
       except DockerException as error:
-        self._wrapped._fail(describe_failure(result_of(error)))
+        self._wrapped._fail(Result.from_error(error).failure)
 
       return Path(tmp_file.name).read_bytes()
 

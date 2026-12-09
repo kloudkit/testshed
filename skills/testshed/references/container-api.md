@@ -32,12 +32,13 @@ shed.execute("print -r -- $ZSH_VERSION", shell="zsh -li")   # login, interactive
 def test_status(shed):
   result = shed.execute("grep -q nope /etc/hostname", check=False)
 
-  assert result.exit_code == 1                  # also .ok, .stdout, .stderr, .output
+  assert result.exit_code == 1                  # also .ok, .stdout, .stderr, .output, .failure
   assert shed.execute("echo w >&2", check=False).stderr == "w"
 ```
 
 - `Result` streams lose their trailing newline, and `stderr` is kept on success too.
-  `output` is stdout and stderr joined with a newline. A missing container still fails.
+  `output` is stdout and stderr joined with a newline, and `failure` is the error a failed
+  command reports. A missing container still fails.
 
 ## `fs`
 
