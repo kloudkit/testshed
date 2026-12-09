@@ -205,6 +205,15 @@ def test_wait_timeout_overrides_the_probe_timeout():
     Container(_native()).wait(probe, timeout=0.2)
 
 
+def test_wait_passes_the_message_on():
+  with pytest.raises(
+    pytest.fail.Exception, match="^Editor never opened within"
+  ):
+    Container(_native()).wait(
+      lambda: False, timeout=0.2, message="Editor never opened"
+    )
+
+
 def test_wait_without_any_probe_raises():
   with pytest.raises(ValueError, match="no probe"):
     Container(_native()).wait()

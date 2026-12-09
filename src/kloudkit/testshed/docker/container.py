@@ -106,6 +106,7 @@ class Container(Wrapper[NativeContainer]):
     check: Probe | Callable[[], Any] | None = None,
     *,
     timeout: float | None = None,
+    message: str | None = None,
   ) -> Any:
     """Wait for a probe, or until a function returns something truthy."""
 
@@ -114,7 +115,7 @@ class Container(Wrapper[NativeContainer]):
     if check is None:
       raise ValueError("no probe to wait for: pass one, or start with one")
 
-    return ReadinessCheck(self, check, timeout=timeout).wait()
+    return ReadinessCheck(self, check, timeout=timeout, message=message).wait()
 
   @property
   def fs(self) -> FileSystem:

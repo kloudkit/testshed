@@ -113,3 +113,24 @@ def test_fails_when_a_function_stays_falsy():
   assert "Condition was not met within 0.2s\nLast attempt: False" in str(
     error.value
   )
+
+
+@pytest.mark.parametrize(
+  "check", [lambda: False, ShellProbe(command="false", timeout=0.2)]
+)
+def test_message_replaces_the_default_failure(check):
+  with pytest.raises(pytest.fail.Exception) as error:
+    ReadinessCheck(
+      _container(), check, timeout=0.2, message="Editor never opened"
+    ).wait()
+
+  assert str(error.value).startswith("Editor never opened within 0.2s\n")
+
+
+def test_message_names_the_wait_when_the_container_exits():
+  container = _container(running=False, exit_code=1)
+
+  with pytest.raises(pytest.fail.Exception, match="waiting: Editor never"):
+    ReadinessCheck(
+      container, lambda: False, message="Editor never opened"
+    ).wait()

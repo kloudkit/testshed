@@ -20,15 +20,16 @@ class ReadinessCheck:
     check: Probe | Callable[[], Any],
     *,
     timeout: float | None = None,
+    message: str | None = None,
   ):
     self._container: Container = container
     self._check = check
 
     if isinstance(check, Probe):
-      self._message = check.failure_message
+      self._message = message or check.failure_message
       self._timeout = check.timeout if timeout is None else timeout
     else:
-      self._message = "Condition was not met"
+      self._message = message or "Condition was not met"
       self._timeout = self.TIMEOUT if timeout is None else timeout
 
   def wait(self) -> Any:

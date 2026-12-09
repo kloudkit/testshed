@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- ✨ Say what a wait was for with `container.wait(..., message=...)`, which replaces the
+  default failure message *(`Condition was not met`, or the probe's own)*
+
 ## [0.2.0] - 2026-12-09
 
 ### Added
