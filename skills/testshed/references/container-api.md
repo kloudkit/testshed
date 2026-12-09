@@ -86,9 +86,9 @@ its own title *(nginx does)*; read another PID, or `env()` for the exec environm
 
 - **`ip()`:** the container's address on the session's network, for other containers.
 - **`whoami()`:** the user commands run as.
-- **`wait(check=None, timeout=...)`:** re-run the container's probe mid-test, wait for
-  another probe, or retry a function until it returns something truthy *(see
-  [probes](probes.md#wait-mid-test))*.
+- **`wait(check=None, timeout=..., message=...)`:** re-run the container's probe mid-test,
+  wait for another probe, or retry a function until it returns something truthy;
+  `message` says what failed to happen *(see [probes](probes.md#wait-mid-test))*.
 - **`http_status(url, *curl_args, timeout=10)`:** run curl inside the container and return
   the HTTP status, `0` when nothing answered; `timeout` is curl's `--max-time`. Use it
   instead of `curl -w '%{http_code}'`; extra arguments go to curl *(`"-k"`, `"-H"`, …)*.

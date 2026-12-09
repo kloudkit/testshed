@@ -66,6 +66,7 @@ shed.wait(timeout=90)                                        # own probe, longer
 shed.wait(ShellProbe("test -e /tmp/ready"), timeout=60)
 shed.wait(LogProbe(r"reindex done"))
 pid = shed.wait(lambda: shed.proc.pids("dockerd"), timeout=30)
+shed.wait(lambda: shed.fs.exists("/tmp/done"), message="The job never finished")
 ```
 
 It retries like a startup probe and fails early when the container exits.
@@ -73,6 +74,8 @@ A probe uses its own `timeout` unless `timeout=` is given.
 A function with no arguments is retried until it returns something truthy, which `wait`
 returns; an exception counts as not yet, and it waits 30 s unless `timeout=` is given.
 On timeout the test fails with the last attempt in its message.
+Give every function wait a `message=`: without one, the failure reads only
+`Condition was not met within 30.0s`, so two waits in one test can't be told apart.
 `shed_attach` containers and ones started with `probe=None` need a probe or a function passed
 in.
 

@@ -161,7 +161,7 @@ Every container from every fixture has the same helpers: see
 6. **Wait with a probe, not `time.sleep`.** If the test asserts on something that happens
    after startup, start the container with a `LogProbe` on that line *(often with
    `shed_deferred`)* and then assert. To wait mid-test, call `container.wait(...)` with a
-   probe or a function, never a hand-written loop.
+   probe or a function, never a hand-written loop, and give a function wait a `message=`.
 7. **Probes run inside the container.** `HttpProbe` needs `curl` in the image *(or
    `command="wget -qO-"`)* and, with curl, accepts any HTTP status; `command="curl -f"`
    requires a success. A custom probe's `check` must raise:
