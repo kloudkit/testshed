@@ -1,4 +1,4 @@
-from kloudkit.testshed.docker.decorators import shed_config
+from kloudkit.testshed import shed_config
 
 
 def test_overlay_builds_on_the_shed_image(docker_sidecar):

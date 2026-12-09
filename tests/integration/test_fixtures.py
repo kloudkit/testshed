@@ -1,4 +1,4 @@
-from kloudkit.testshed.docker.decorators import shed_env
+from kloudkit.testshed import shed_env
 
 import pytest
 

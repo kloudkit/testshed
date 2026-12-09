@@ -77,43 +77,49 @@ It must be session-scoped:
 ```python
 import pytest
 
-from kloudkit.testshed.docker import Container, HttpProbe
-
-
-class AppContainer(Container):
-  DEFAULT_USER = "app"
-  DEFAULT_SHELL = "/bin/bash"
+from kloudkit.testshed import HttpProbe
 
 
 @pytest.fixture(scope="session")
 def shed_container_defaults():
   return {
-    "container_class": AppContainer,
-    "probe": HttpProbe(port=8080, endpoint="/health"),
+    "exec": {"user": "app", "shell": "bash"},
+    "probe": HttpProbe("localhost:8080/health"),
     "envs": {"APP_PORT": "8080"},
   }
 ```
 
-Any `docker.run` argument works as a key, plus `probe`, `timeout` and `container_class`.
+Any `docker.run` argument works as a key, plus `exec`, `probe`, `timeout` and
+`container_class`.
 Markers apply on top of the defaults, key by key, with one exception: a dedicated container
 takes `envs` and `volumes` from its markers alone, so default `envs` and `volumes` reach only
 the shared container.
 
-`container_class` also wraps containers from `shed_attach`.
-`docker_sidecar` ignores the defaults.
+| `exec` key | Default                    | Effect                                                   |
+| ---------- | -------------------------- | -------------------------------------------------------- |
+| `user`     | none *(the image's user)*  | `user=` for every command.                               |
+| `shell`    | `sh`                       | Shell for every command; flags allowed *(`"zsh -li"`)*.  |
+
+A call's `user=` or `shell=` wins over `exec`.
+`shed_attach` ignores the defaults and always returns a plain `Container`, and
+`docker_sidecar` ignores them too.
 
 ## Custom Container Classes
 
-| Attribute       | Default         | Effect                                            |
-| --------------- | --------------- | ------------------------------------------------- |
-| `DEFAULT_USER`  | `None`          | `user=` for every command.                        |
-| `DEFAULT_SHELL` | `None` *(sh)*   | Shell for `execute(...)`.                         |
-| `LOGIN_SHELL`   | `False`         | Run every command in a login shell *(`-cli`)*.    |
-| `BASH_PATH`     | `/bin/bash`     | Shell for `execute.bash`.                         |
-| `SH_PATH`       | `/bin/sh`       | Shell for `execute.sh`, and the default shell.    |
-| `ZSH_PATH`      | `/usr/bin/zsh`  | Shell for `execute.zsh`.                          |
+Subclass `Container` only to add project helpers as methods, when several tests need them;
+the user and shell belong in `exec`:
 
-Add project helpers as methods on the subclass when several tests need them.
+```python
+from kloudkit.testshed import Container
+
+
+class AppContainer(Container):
+  def version(self):
+    return self.execute(["app", "--version"])
+```
+
+Set it as `"container_class": AppContainer` in the defaults, or `container_class=` wherever a
+container starts.
 
 ## Project Wrapper Fixtures
 
@@ -193,7 +199,7 @@ def test_migrations(shed): ...
 
 
 def test_cache(docker_sidecar):
-  docker_sidecar("cache", probe=LogProbe(pattern="Ready to accept connections"))
+  docker_sidecar("cache", probe=LogProbe("Ready to accept connections"))
 ```
 
 `shed_images` maps every name, `shed` included, to its reference.

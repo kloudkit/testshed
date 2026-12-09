@@ -1,12 +1,13 @@
+from kloudkit.testshed.plugin.markers import register as register_markers
+from kloudkit.testshed.plugin.startup import start
+
 import pytest
 
 
 def pytest_configure(config: pytest.Config) -> None:
-  """Start TestShed when `--shed` is set, importing Docker only then."""
+  """Register the `shed` marker, and start TestShed when `--shed` is set."""
 
-  if not config.getoption("shed"):
-    return
+  register_markers(config)
 
-  from kloudkit.testshed.plugin.startup import start
-
-  start(config)
+  if config.getoption("shed"):
+    start(config)

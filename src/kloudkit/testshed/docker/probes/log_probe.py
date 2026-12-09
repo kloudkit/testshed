@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kloudkit.testshed.docker.probes.probe import Probe
@@ -11,20 +11,16 @@ if TYPE_CHECKING:
 
 @dataclass(slots=True)
 class LogProbe(Probe):
-  pattern: str = field(kw_only=True)
+  pattern: str
 
   def check(self, container: "Container") -> None:
     """Single probe attempt. Raise on failure."""
 
-    logs = container.logs()
-    if not re.search(self.pattern, logs):
+    if not re.search(self.pattern, container.logs()):
       raise ValueError(f"Pattern {self.pattern!r} not found in logs")
 
   @property
   def failure_message(self) -> str:
-    """Message shown on timeout."""
+    """What was not ready, shown when the wait times out."""
 
-    return (
-      f"Pattern {self.pattern!r} not found"
-      f" in container logs within {self.timeout}s"
-    )
+    return f"Pattern {self.pattern!r} not found in container logs"

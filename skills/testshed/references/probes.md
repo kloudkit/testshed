@@ -5,30 +5,28 @@ If it isn't ready in time, the test fails with what the probe waited for.
 
 ## Built-In Probes
 
-Import them from `kloudkit.testshed.docker`.
+Import them from `kloudkit.testshed`.
 
 | Probe                                       | Ready when                                         |
 | ------------------------------------------- | -------------------------------------------------- |
-| `HttpProbe(port=, endpoint=, host=, command=)` | `curl <host>:<port><endpoint>` exits 0 inside the container. |
-| `LogProbe(pattern=)`                        | The regex matches the container's logs.            |
-| `ShellProbe(command=)`                      | The command exits 0 inside the container.          |
+| `HttpProbe(url, command="curl")`            | `<command> <url>` exits 0 inside the container.    |
+| `LogProbe(pattern)`                         | The regex matches the container's logs.            |
+| `ShellProbe(command)`                       | The command exits 0 inside the container.          |
 
-- Every probe takes `timeout` *(seconds, 30 by default)* and retries every 100 ms.
-  An attempt that hangs runs past `timeout`; bound it in the command *(`curl -m 5`)*.
-- `HttpProbe` defaults to `host="http://localhost"` and `command="curl"`. Any HTTP status
-  counts, because curl exits 0 on a 500. Use `command="curl -f"` to require a success, and
-  `command="wget -qO-"` when the image has no curl.
+- Every probe takes `timeout` *(keyword-only, seconds, 30 by default)* and retries every
+  100 ms. An attempt that hangs runs past `timeout`; bound it in the command *(`curl -m 5`)*.
+- With curl, any HTTP status counts, because curl exits 0 on a 500. Use `command="curl -f"`
+  to require a success, and `command="wget -qO-"` when the image has no curl.
 - `LogProbe` searches with `re.search`: escape brackets and dots you mean literally.
 - `ShellProbe` takes a string or a list and runs it like `execute`.
 
 ## Where Probes Go
 
 ```python
-from kloudkit.testshed.docker import HttpProbe, ShellProbe
-from kloudkit.testshed.docker.decorators import shed_config
+from kloudkit.testshed import HttpProbe, ShellProbe, shed_config
 
 
-@shed_config(probe=HttpProbe(port=8080, endpoint="/healthz"))
+@shed_config(probe=HttpProbe("localhost:8080/healthz"))
 def test_app(shed):
   ...
 
@@ -37,7 +35,7 @@ def test_db(docker_sidecar):
   docker_sidecar(
     "postgres:16-alpine",
     envs={"POSTGRES_PASSWORD": "secret"},
-    probe=ShellProbe(command="pg_isready -U postgres"),
+    probe=ShellProbe("pg_isready -U postgres"),
   )
 ```
 
@@ -46,13 +44,9 @@ A sidecar without a probe is handed over as soon as Docker starts it.
 
 ## Against the Default Probe
 
-A probe passed to a test combines with the default one:
+What a test passes decides what happens to the default probe:
 
-- **Same type:** the fields you set replace the default's. Fields you leave out keep the
-  default's value when their own default is `None` *(`port`, `endpoint`)*; `timeout`, `host`
-  and `command` come from the new probe. `HttpProbe(endpoint="/ready")` keeps the default's
-  port, with a 30-second timeout.
-- **Another type:** it replaces the default.
+- **A probe:** it replaces the default whole; nothing carries over, so restate the URL.
 - **`probe=None`:** no probe for this container.
 - **`timeout=` alone:** keeps the default probe and waits longer:
 
@@ -69,14 +63,18 @@ def test_slow_boot(shed):
 ```python
 shed.wait()                                                  # the container's own probe
 shed.wait(timeout=90)                                        # own probe, longer
-shed.wait(probe=ShellProbe(command="test -e /tmp/ready"), timeout=60)
-shed.wait(probe=LogProbe(pattern=r"reindex done"))
+shed.wait(ShellProbe("test -e /tmp/ready"), timeout=60)
+shed.wait(LogProbe(r"reindex done"))
+pid = shed.wait(lambda: shed.proc.pids("dockerd"), timeout=30)
 ```
 
 It retries like a startup probe and fails early when the container exits.
-`probe=` and `timeout=` combine with the container's probe exactly as in `@shed_config`
-*(see [Against the Default Probe](#against-the-default-probe))*.
-`shed_attach` containers and ones started with `probe=None` need a probe passed in.
+A probe uses its own `timeout` unless `timeout=` is given.
+A function with no arguments is retried until it returns something truthy, which `wait`
+returns; an exception counts as not yet, and it waits 30 s unless `timeout=` is given.
+On timeout the test fails with the last attempt in its message.
+`shed_attach` containers and ones started with `probe=None` need a probe or a function passed
+in.
 
 ## Custom Probes
 
@@ -86,7 +84,7 @@ Subclass `Probe` with a `check` that raises until the container is ready and a
 ```python
 from dataclasses import dataclass
 
-from kloudkit.testshed.docker import Probe
+from kloudkit.testshed import Probe
 
 
 @dataclass(slots=True)
@@ -94,24 +92,26 @@ class FileProbe(Probe):
   path: str = "/tmp/ready"
 
   def check(self, container):
-    container.execute(["test", "-e", self.path], raises=True)
+    if not container.execute(["test", "-e", self.path], check=False).ok:
+      raise FileNotFoundError(self.path)
 
   @property
   def failure_message(self):
-    return f"{self.path} did not appear within {self.timeout}s"
+    return f"{self.path} did not appear"
 ```
 
-Run commands in `check` with `raises=True`: without it, the first failed attempt fails the test
-instead of retrying.
-Keep the class a dataclass, so it merges with a default probe of the same type.
+Inside `check`, run commands with `check=False` and raise when the result isn't `ok`
+*(`raise RuntimeError(result.failure)`)*: a plain `execute` fails the test on the first
+failed attempt instead of retrying.
+Leave the timeout out of `failure_message`: TestShed adds `within <timeout>s`.
 
 ## When a Probe Times Out
 
 The test fails with the probe's message, such as
-`URL [http://localhost:8080/health] was not reachable within 30.0s`.
+`URL [localhost:8080/health] was not reachable within 30.0s`, and its last attempt.
 Rerun with `--shed-container-logs` to see what the container printed.
 A container that exits first fails the test at once, with its exit code and the last 20 lines
-of its logs *(TestShed 0.0.24+; earlier versions report `No such container`)*.
+of its logs.
 Common causes:
 
 - The image has no `curl` for `HttpProbe`.

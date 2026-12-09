@@ -2,7 +2,7 @@
 name: testshed
 description: Write, fix and review pytest tests that run against real Docker containers and Playwright browsers with TestShed (the `testshed` package, imported as `kloudkit.testshed`). Use when a pytest config passes `--shed`, when tests use the `shed`, `shed_deferred`, `docker_sidecar`, `shed_attach` or `playwright_browser` fixtures or the `@shed_env`, `@shed_config`, `@shed_volumes` or `@shed_mutable` markers, or when asked to add container-based integration tests to a Python project.
 license: MIT
-compatibility: Needs Python 3.11+, pytest 9+, TestShed 0.0.22+ and a Docker daemon the test run can reach.
+compatibility: Needs Python 3.11+, pytest 9+, TestShed 0.2.0+ and a Docker daemon the test run can reach.
 metadata:
   author: kloudkit
   homepage: https://testshed.kloudkit.com
@@ -27,8 +27,9 @@ of every page, each available as raw Markdown) or
    TestShed does nothing without `--shed`, and needs `--shed-image`.
    If either is missing, set TestShed up first: see [setup](references/setup.md).
 2. Read every `conftest.py` on the way to the test file.
-   Note any `shed_container_defaults` override *(the default probe, envs and container class)*
-   and any project fixture that wraps a TestShed one *(such as `app = shed`)*.
+   Note any `shed_container_defaults` override *(the default probe, envs, `exec` user and
+   shell, and container class)* and any project fixture that wraps a TestShed one *(such as
+   `app = shed`)*.
    Use the project's wrappers where they exist.
 3. Find the stubs directory *(`--shed-stubs-dir`, `tests/stubs` by default)*: relative volume
    sources resolve against it.
@@ -72,11 +73,10 @@ Every fixture, scope and argument: [fixtures and options](references/fixtures-an
 
 ## Configure the Container
 
-Markers come from `kloudkit.testshed.docker.decorators`:
+Markers, like everything else, come from `kloudkit.testshed`:
 
 ```python
-from kloudkit.testshed.docker import HttpProbe, InlineVolume
-from kloudkit.testshed.docker.decorators import shed_config, shed_env, shed_volumes
+from kloudkit.testshed import HttpProbe, InlineVolume, shed_config, shed_env, shed_volumes
 
 
 @shed_env(APP_ENV="testing", LOG_LEVEL="debug")
@@ -84,7 +84,7 @@ from kloudkit.testshed.docker.decorators import shed_config, shed_env, shed_volu
   ("app.conf", "/etc/app/app.conf"),
   InlineVolume("/etc/app/extra.conf", "feature = on\n"),
 )
-@shed_config(probe=HttpProbe(port=8080, endpoint="/health"), user="app")
+@shed_config(probe=HttpProbe("localhost:8080/health"), user="app")
 def test_app_reads_extra_config(shed):
   assert "feature = on" in shed.fs("/etc/app/extra.conf")
 ```
@@ -105,21 +105,21 @@ call winning, `volumes` are appended, anything else replaces the marker's value.
 ## Wait With Probes, Never `sleep`
 
 ```python
-from kloudkit.testshed.docker import HttpProbe, LogProbe, ShellProbe
+from kloudkit.testshed import HttpProbe, LogProbe, ShellProbe
 
-HttpProbe(port=8080, endpoint="/health")             # curl inside the container
-LogProbe(pattern=r"ready to accept connections")     # regex over the container's logs
-ShellProbe(command="pg_isready -U postgres")         # a command that exits 0
+HttpProbe("localhost:8080/health")                   # curl inside the container
+LogProbe(r"ready to accept connections")             # regex over the container's logs
+ShellProbe("pg_isready -U postgres")                 # a command that exits 0
 ```
 
-Each retries every 100 ms for up to `timeout` seconds *(30 by default)*.
+Each retries every 100 ms for up to `timeout` seconds *(keyword-only, 30 by default)*.
 Pass one as `probe=` wherever a container starts, or set it once in
-`shed_container_defaults`.
+`shed_container_defaults`; a probe you pass replaces the default whole.
 `@shed_config(timeout=90)` waits longer without restating the default probe, and
 `probe=None` turns it off.
-`container.wait()` re-runs the container's probe mid-test; `probe=` and `timeout=` override it
-as in `@shed_config`.
-Merge rules, mid-test waits and custom probes: [probes](references/probes.md).
+`container.wait()` re-runs the container's probe mid-test; `container.wait(check)` waits for
+another probe, or until a function returns something truthy.
+Mid-test waits and custom probes: [probes](references/probes.md).
 
 ## Assert on the Container
 
@@ -130,11 +130,12 @@ def test_service(shed):
   assert shed.fs.mode("/etc/app/app.conf") == "644"
   assert shed.fs.json("/etc/app/manifest.json")["version"]
   assert shed.proc.running("nginx")
+  assert shed.http_status("localhost:8080/health") == 200
   assert "Listening on :8080" in shed.logs()
 ```
 
-`execute` runs through `/bin/sh -c`; `execute.bash`, `.sh` and `.zsh` pick a shell, and
-`user=` runs as another user.
+`execute` runs through `sh` *(or the `exec` default shell)*; `shell="bash"` picks another,
+and `user=` runs as another user.
 Every container from every fixture has the same helpers: see
 [container API](references/container-api.md).
 
@@ -143,52 +144,53 @@ Every container from every fixture has the same helpers: see
 1. **Never change the shared container.** A bare `shed` is shared by every test in the
    session: writing files, installing packages or killing processes in it breaks other tests.
    Give the test a marker, `@shed_mutable()` at least.
-2. **The closest marker wins, whole.** A marker on a test replaces the same marker on its
-   class or module *(`pytestmark`)*. Values are not merged, so restate what you still need.
+2. **Markers combine across levels.** Markers on a module *(`pytestmark`)*, a class and the
+   test all apply: `envs` merge, the nearest level winning for the same key, `volumes` add
+   up, and every other setting comes from the nearest level.
 3. **Dedicated containers drop the default `envs` and `volumes`.** A test with any marker, and
    every `shed_deferred` call, takes `envs` and `volumes` only from its own markers and
-   arguments. Other defaults *(probe, container class)* still apply. Restate the env vars the
-   image needs to start.
+   arguments. Other defaults *(probe, `exec`, container class)* still apply. Restate the env
+   vars the image needs to start.
 4. **A failed command fails the test.** `execute` exits the test on a non-zero status, with the
    command's error output, so a bare `shed.execute("test -f /x")` is already an assertion.
-   To expect a failure, use `raises=True` inside `pytest.raises(DockerException, match=...)`.
-   To read the exit code, output or stderr of a command that may fail, pass `check=False`.
-5. **Quote what you pass as a list.** A list is joined with spaces, unquoted, and run by the
-   shell. Use `shlex.quote` for values with spaces or shell characters, or pass one string.
+   To expect a failure, or read the exit code, output or stderr of a command that may fail,
+   pass `check=False` and assert on the `Result` *(`ok`, `exit_code`, `output`, `stderr`)*.
+5. **A list is quoted, a string is not.** A list is quoted for you *(`shlex.join`)*, so pass
+   values with spaces or shell characters as list items. A string runs as written, so
+   `$VAR`, pipes and globs work in it.
 6. **Wait with a probe, not `time.sleep`.** If the test asserts on something that happens
    after startup, start the container with a `LogProbe` on that line *(often with
-   `shed_deferred`)* and then assert. To wait mid-test, call `container.wait(...)`, never
-   a hand-written loop.
+   `shed_deferred`)* and then assert. To wait mid-test, call `container.wait(...)` with a
+   probe or a function, never a hand-written loop.
 7. **Probes run inside the container.** `HttpProbe` needs `curl` in the image *(or
-   `command="wget -qO-"`)* and accepts any HTTP status; `command="curl -f"` requires a
-   success. A custom probe must call `execute(..., raises=True)`. In some images `localhost`
-   resolves to `::1` first; for a service listening on IPv4 only, use `127.0.0.1`
-   *(`HttpProbe(host="http://127.0.0.1", ...)`)*.
+   `command="wget -qO-"`)* and, with curl, accepts any HTTP status; `command="curl -f"`
+   requires a success. A custom probe's `check` must raise:
+   run commands with `check=False` and raise `result.failure` when the result isn't `ok`. In some images
+   `localhost` resolves to `::1` first; for a service listening on IPv4 only, use `127.0.0.1`
+   *(`HttpProbe("http://127.0.0.1:8080/health")`)*.
 8. **Reach containers from containers.** Point one container at another with `other.ip()`
-   *(or `other.name`)*. To check an HTTP endpoint, run `curl` inside a container with
-   `execute`. The test process runs outside Docker's network, so `requests` against `ip()`
-   fails on Docker Desktop and with a remote `DOCKER_HOST`.
+   *(or `other.name`)*. To check an HTTP endpoint, use `container.http_status(url)`, which
+   runs curl inside the container. The test process runs outside Docker's network, so
+   `requests` against `ip()` fails on Docker Desktop and with a remote `DOCKER_HOST`.
 9. **Mounts are read-only.** Relative sources resolve against the stubs directory; absolute
     ones stay as they are. To change a mounted file, copy it elsewhere inside a dedicated
     container. Prefer `InlineVolume` to a new stub file for a few lines of content.
 10. **A sidecar must keep running.** An image whose default command exits *(`alpine`,
     `busybox`)* needs `command=["sleep", "infinity"]`. Don't set `name=`: parallel workers
     share the Docker daemon, and names collide.
-11. **`detach=False` raises, it doesn't fail.** It runs the container to the end and returns
-    its output; no probe runs. A non-zero exit raises `DockerException`: wrap it in
-    `pytest.raises(DockerException, match=...)`, whose `match` searches the whole error,
-    stderr included. The exception's `stdout` holds only what the container wrote to stdout.
+11. **`detach=False` behaves like `execute`.** It runs the container to the end and returns
+    its stdout; no probe runs. A non-zero exit fails the test; to expect one, pass
+    `check=False` and assert on the `Result`, whose `output` holds stdout and stderr.
 12. **Session-scoped overrides stay session-scoped.** Overrides of `shed_container_defaults`
     must use `@pytest.fixture(scope="session")`.
 13. **Parametrize on the shared container.** `@pytest.mark.parametrize` over a bare `shed` is
     free; with a TestShed marker each case starts a container. Put costly dependencies in a
     module-scoped fixture on `docker_module_sidecar`.
-14. **Import from the public modules.** Use `kloudkit.testshed.docker` *(`Container`,
-    `DockerException`, probes, volumes)* and `kloudkit.testshed.docker.decorators`
-    *(markers)*. Don't import deeper modules, and don't add `pytest_plugins`: the plugin
-    registers itself.
-15. **Process names stop at 15 characters.** `proc.pids`, `proc.running` and `proc.cmdline`
-    match the kernel's process name exactly, cut at 15 characters.
+14. **Import from `kloudkit.testshed`.** Markers, `Container`, `Result`, probes and volumes
+    all come from it. Don't import deeper modules, and don't add `pytest_plugins`: the
+    plugin registers itself.
+15. **Process names stop at 15 characters.** `proc.pids`, `proc.running`, `proc.cmdline`
+    and `proc.environ` match the kernel's process name exactly, cut at 15 characters.
 
 Worked examples of these rules: [patterns](references/patterns.md).
 
@@ -205,7 +207,7 @@ pytest -n auto                                             # parallel, with pyte
 ```
 
 - **A failed command or probe:** rerun with `--shed-container-logs`. A probe timeout says what
-  it waited for, such as `URL [http://localhost:8080/health] was not reachable within 30.0s`.
+  it waited for, such as `URL [localhost:8080/health] was not reachable within 30.0s`.
 - **A container to inspect:** while a session runs, `docker ps -a --filter
   label=com.kloudkit.testshed` lists its containers; `com.kloudkit.testshed.test` holds the
   test's node ID *(or `shed_default`)*.
@@ -223,6 +225,5 @@ pytest -n auto                                             # parallel, with pyte
   argument and command-line option.
 - [container API](references/container-api.md): `execute`, `fs`, `proc` and the container
   itself.
-- [probes](references/probes.md): built-in probes, how they merge with the default, custom
-  probes.
+- [probes](references/probes.md): built-in probes, mid-test waits, custom probes.
 - [patterns](references/patterns.md): complete tests for common cases.

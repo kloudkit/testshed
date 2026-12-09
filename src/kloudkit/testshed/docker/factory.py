@@ -1,8 +1,16 @@
+from dataclasses import replace
+
+from python_on_whales import docker
+from python_on_whales.exceptions import DockerException
+
 from kloudkit.testshed.core.state import ShedState
 from kloudkit.testshed.docker.container import Container
 from kloudkit.testshed.docker.probes.probe import Probe
 from kloudkit.testshed.docker.runtime.cleanup import Cleanup
+from kloudkit.testshed.docker.runtime.shell import Result
 from kloudkit.testshed.docker.volumes.volume_manager import VolumeManager
+
+import pytest
 
 
 class Factory:
@@ -12,7 +20,7 @@ class Factory:
     self._cleanup = Cleanup(state)
     self._state = state
 
-  def __call__(self, *args, **kwargs) -> Container | str:
+  def __call__(self, *args, **kwargs) -> Container | str | Result:
     """Delegate to `build`."""
 
     return self.build(*args, **kwargs)
@@ -22,32 +30,36 @@ class Factory:
     image: str,
     *,
     detach: bool = True,
+    check: bool = True,
     probe: Probe | None = None,
     timeout: float | None = None,
     container_class: type[Container] | None = None,
     test_name: str | None = None,
     **kwargs,
-  ) -> Container | str:
-    """Create a Docker container to use in test-cases."""
+  ) -> Container | str | Result:
+    """Start a container, or run one to completion with `detach=False`."""
 
-    container_class = container_class or Container
-    probe = Probe.resolve(probe, ..., timeout)
-
-    container = container_class.run(
-      self._state.images.get(image, image),
-      remove=not detach,
-      labels=self._prepare_labels(test_name),
-      detach=detach,
-      networks=kwargs.pop("networks", [self._state.network]),
-      volumes=self._volume_manager.normalize(kwargs.pop("volumes", [])),
-      container_logs=self._state.container_logs,
-      probe=probe,
-      session_network=self._state.network,
+    exec_defaults = kwargs.pop("exec", None)
+    image = self._state.images.get(image, image)
+    options = {
+      "labels": self._prepare_labels(test_name),
+      "networks": kwargs.pop("networks", [self._state.network]),
+      "volumes": self._volume_manager.normalize(kwargs.pop("volumes", [])),
       **kwargs,
-    )
+    }
 
-    if isinstance(container, str):
-      return container
+    if not detach:
+      return self._run_to_completion(image, check=check, **options)
+
+    if probe and timeout is not None:
+      probe = replace(probe, timeout=timeout)
+
+    container = (container_class or Container)(
+      docker.run(image, detach=True, **options),
+      shed=self._state,
+      probe=probe,
+      exec=exec_defaults,
+    )
 
     self._containers.append(container)
 
@@ -55,6 +67,24 @@ class Factory:
       container.wait()
 
     return container
+
+  def _run_to_completion(
+    self, image: str, *, check: bool, **options
+  ) -> str | Result:
+    """Run a container until it exits and keep what it printed."""
+
+    try:
+      result = Result(0, docker.run(image, remove=True, **options), "")
+    except DockerException as error:
+      result = Result.from_error(error)
+
+    if not check:
+      return result
+
+    if not result.ok:
+      pytest.fail(result.failure, pytrace=False)
+
+    return result.stdout
 
   def _prepare_labels(self, test_name: str | None) -> dict:
     """Prepare labels to track Docker container instance."""

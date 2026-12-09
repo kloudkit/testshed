@@ -42,9 +42,13 @@ def test_check_raises_when_pattern_not_found(pattern, logs):
     LogProbe(pattern=pattern).check(container)
 
 
-def test_failure_message():
-  probe = LogProbe(pattern="ready", timeout=20.0)
+def test_pattern_is_positional_and_timeout_keyword_only():
+  probe = LogProbe("ready", timeout=20.0)
 
-  assert probe.failure_message == (
-    "Pattern 'ready' not found in container logs within 20.0s"
+  assert (probe.pattern, probe.timeout) == ("ready", 20.0)
+
+
+def test_failure_message():
+  assert LogProbe("ready").failure_message == (
+    "Pattern 'ready' not found in container logs"
   )

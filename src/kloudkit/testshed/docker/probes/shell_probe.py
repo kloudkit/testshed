@@ -10,15 +10,18 @@ if TYPE_CHECKING:
 
 @dataclass(slots=True)
 class ShellProbe(Probe):
-  command: str | list[str] = ""
+  command: str | list[str]
 
   def check(self, container: "Container") -> None:
     """Single probe attempt. Raise on failure."""
 
-    container.execute(self.command, raises=True)
+    result = container.execute(self.command, check=False)
+
+    if not result.ok:
+      raise RuntimeError(result.failure)
 
   @property
   def failure_message(self) -> str:
-    """Message shown on timeout."""
+    """What was not ready, shown when the wait times out."""
 
-    return f"Command {self.command!r} did not succeed within {self.timeout}s"
+    return f"Command {self.command!r} did not succeed"

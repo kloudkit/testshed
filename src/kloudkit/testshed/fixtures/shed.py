@@ -1,6 +1,5 @@
 from kloudkit.testshed.core.state import ShedState
 from kloudkit.testshed.docker.container_config import ContainerConfig
-from kloudkit.testshed.docker.probes.probe import Probe
 
 import pytest
 
@@ -51,17 +50,8 @@ def shed_factory(shed_image, docker_sidecar, shed_container_defaults):
   """Callable factory for spinning up containers with configurable defaults."""
 
   def _wrapper(**kwargs):
-    probe = Probe.resolve(
-      shed_container_defaults.get("probe"), kwargs.pop("probe", ...)
-    )
-
     return docker_sidecar(
-      **{
-        "image": shed_image,
-        **shed_container_defaults,
-        **kwargs,
-        "probe": probe,
-      }
+      **{"image": shed_image, **shed_container_defaults, **kwargs}
     )
 
   return _wrapper

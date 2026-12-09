@@ -1,18 +1,18 @@
-from kloudkit.testshed.docker.decorators import (
+from kloudkit.testshed import (
+  InlineVolume,
+  RemoteVolume,
   shed_config,
   shed_env,
   shed_mutable,
   shed_volumes,
 )
-from kloudkit.testshed.docker.volumes.inline_volume import InlineVolume
-from kloudkit.testshed.docker.volumes.remote_volume import RemoteVolume
 
 import pytest
 
 
 @shed_env(HELLO="world")
 def test_env_decorator(shed):
-  assert shed.execute(["echo", "$HELLO"]) == "world"
+  assert shed.execute("echo $HELLO") == "world"
 
 
 @shed_volumes(("sample.txt", "/test/sample.txt"))
@@ -58,9 +58,17 @@ def test_mutable(shed, shed_default):
 @shed_mutable()
 def test_mutable_keeps_env(shed, shed_default):
   assert shed != shed_default
-  assert shed.execute(["echo", "$HELLO"]) == "world"
+  assert shed.execute("echo $HELLO") == "world"
 
 
-@pytest.mark.shed_mutable
-def test_native_mutable_marker(shed, shed_default):
+@pytest.mark.shed(mutable=True)
+def test_native_shed_marker(shed, shed_default):
   assert shed != shed_default
+
+
+@shed_env(LEVEL="class", WHO="class")
+class TestMarkersMergeAcrossLevels:
+  @shed_env(WHO="test")
+  @shed_config(workdir="/tmp")
+  def test_nearest_level_wins(self, shed):
+    assert shed.execute("echo $LEVEL $WHO $(pwd)") == "class test /tmp"

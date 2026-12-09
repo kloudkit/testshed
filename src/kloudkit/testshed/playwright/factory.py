@@ -1,7 +1,8 @@
 from importlib.metadata import version
 
-from kloudkit.testshed.docker import Container, HttpProbe
+from kloudkit.testshed.docker.container import Container
 from kloudkit.testshed.docker.factory import Factory as DockerFactory
+from kloudkit.testshed.docker.probes.http_probe import HttpProbe
 from kloudkit.testshed.utils.network import available_port
 
 
@@ -26,5 +27,5 @@ class Factory(DockerFactory):
           f" run-server --port {internal_port} --host 0.0.0.0"
         ),
       ],
-      probe=HttpProbe(port=internal_port),
+      probe=HttpProbe(f"localhost:{internal_port}"),
     )

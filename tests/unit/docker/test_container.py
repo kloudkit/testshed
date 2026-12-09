@@ -1,23 +1,56 @@
+from dataclasses import dataclass, field
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, Mock, call
+
+from python_on_whales.exceptions import NoSuchContainer
 
 from kloudkit.testshed.docker.container import Container
-from kloudkit.testshed.docker.probes.shell_probe import ShellProbe
+from kloudkit.testshed.docker.probes.probe import Probe
+from kloudkit.testshed.docker.runtime.shell import Result
 
 import pytest
 
 
-def test_attach_wraps_existing_container():
-  native = SimpleNamespace(id="abcdef012345", name="demo")
+@dataclass(slots=True)
+class _Probe(Probe):
+  errors: list = field(default_factory=list)
 
-  with patch(
-    "kloudkit.testshed.docker.container.docker.container.inspect",
-    return_value=native,
-  ) as inspect:
-    container = Container.attach("demo")
+  def check(self, container) -> None:
+    if self.errors:
+      raise self.errors.pop(0)
 
-  inspect.assert_called_once_with("demo")
-  assert container.wrapped is native
+  @property
+  def failure_message(self) -> str:
+    return "Probe was not ready"
+
+
+def _native(*, running=True, exit_code=0, logs="boom\n"):
+  native = MagicMock()
+  native.state = SimpleNamespace(running=running, exit_code=exit_code)
+  native.logs.return_value = logs
+
+  return native
+
+
+@pytest.fixture
+def shell(monkeypatch):
+  shell = Mock()
+  shell.execute.return_value = Result(0, "out", "")
+
+  monkeypatch.setattr(
+    "kloudkit.testshed.docker.container.Shell", Mock(return_value=shell)
+  )
+
+  return shell
+
+
+def _execution(command, *, shell=None, user=None, **kwargs):
+  return call(
+    command,
+    shell=shell,
+    user=user,
+    **{"envs": None, "workdir": None, "detach": False, **kwargs},
+  )
 
 
 def test_container_repr_uses_name_and_short_id():
@@ -27,24 +60,21 @@ def test_container_repr_uses_name_and_short_id():
   assert repr(container) == "Container(name='relaxed_satoshi', id='304f3eaa')"
 
 
-def test_container_repr_drops_noisy_kwargs():
+def test_container_repr_drops_session_details():
   native = SimpleNamespace(id="abcdef012345", name="demo")
-  container = Container(native, container_logs=lambda *_: None)
+  container = Container(native, shed=SimpleNamespace(network="n"))
 
-  result = repr(container)
-
-  assert "container_logs" not in result
-  assert result == "Container(name='demo', id='abcdef01')"
+  assert repr(container) == "Container(name='demo', id='abcdef01')"
 
 
 def test_container_repr_subclass_name():
-  class _WSContainer(Container):
+  class _AppContainer(Container):
     pass
 
   native = SimpleNamespace(id="abcdef012345", name="demo")
 
   assert (
-    repr(_WSContainer(native)) == "_WSContainer(name='demo', id='abcdef01')"
+    repr(_AppContainer(native)) == "_AppContainer(name='demo', id='abcdef01')"
   )
 
 
@@ -55,38 +85,129 @@ def test_container_repr_falls_back_to_wrapped_repr():
   assert repr(container) == f"Container({native!r})"
 
 
+def test_execute_runs_without_defaults(shell):
+  assert Container(_native()).execute("echo hi") == "out"
+
+  assert shell.execute.call_args == _execution("echo hi")
+
+
+def test_execute_uses_the_exec_defaults(shell):
+  container = Container(_native(), exec={"user": "app", "shell": "zsh -li"})
+
+  container.execute("echo hi")
+
+  assert shell.execute.call_args == _execution(
+    "echo hi", shell="zsh -li", user="app"
+  )
+
+
+def test_execute_overrides_the_exec_defaults_per_call(shell):
+  container = Container(_native(), exec={"user": "app", "shell": "zsh -li"})
+
+  container.execute("echo hi", user="root", shell="bash")
+
+  assert shell.execute.call_args == _execution(
+    "echo hi", shell="bash", user="root"
+  )
+
+
+def test_execute_user_none_runs_as_the_image_user(shell):
+  Container(_native(), exec={"user": "app"}).execute("id -u", user=None)
+
+  assert shell.execute.call_args.kwargs["user"] is None
+
+
+def test_execute_passes_envs_workdir_and_detach(shell):
+  Container(_native()).execute(
+    ["true"], envs={"A": "1"}, workdir="/w", detach=True
+  )
+
+  assert shell.execute.call_args == _execution(
+    ["true"], envs={"A": "1"}, workdir="/w", detach=True
+  )
+
+
+def test_execute_check_false_returns_the_result(shell):
+  shell.execute.return_value = Result(2, "out", "err")
+
+  assert Container(_native()).execute("false", check=False) == Result(
+    2, "out", "err"
+  )
+
+
+def test_execute_fails_the_test_with_stderr(shell):
+  shell.execute.return_value = Result(1, "", "boom")
+
+  with pytest.raises(pytest.fail.Exception, match="boom"):
+    Container(_native()).execute("false")
+
+
+def test_execute_failure_prints_the_logs_when_asked(shell):
+  shell.execute.return_value = Result(1, "", "boom")
+  printer = Mock()
+  container = Container(_native(), shed=SimpleNamespace(container_logs=printer))
+
+  with pytest.raises(pytest.fail.Exception):
+    container.execute("false")
+
+  printer.assert_called_once_with("boom\n")
+
+
+@pytest.mark.parametrize("check", [True, False])
+def test_execute_fails_the_test_for_a_missing_container(shell, check):
+  shell.execute.side_effect = NoSuchContainer([], 1, b"", b"gone")
+
+  with pytest.raises(pytest.fail.Exception):
+    Container(_native()).execute("true", check=check)
+
+
+def test_whoami_runs_whoami(shell):
+  shell.execute.return_value = Result(0, "app", "")
+
+  assert Container(_native()).whoami() == "app"
+  assert shell.execute.call_args.args[0] == ["whoami"]
+
+
+@pytest.mark.parametrize(
+  ("result", "status"),
+  [(Result(0, "200", ""), 200), (Result(7, "000", ""), 0)],
+)
+def test_http_status(shell, result, status):
+  shell.execute.return_value = result
+
+  assert Container(_native()).http_status("localhost:8080", "-k") == status
+
+  command = shell.execute.call_args.args[0]
+
+  assert command[:2] == ["curl", "-s"]
+  assert command[-4:] == ["--max-time", "10", "-k", "localhost:8080"]
+
+
+def test_http_status_fails_without_curl(shell):
+  shell.execute.return_value = Result(127, "", "sh: curl: not found")
+
+  with pytest.raises(pytest.fail.Exception, match="curl: not found"):
+    Container(_native()).http_status("localhost")
+
+
 def test_wait_uses_the_probe_the_container_started_with():
-  probe = ShellProbe(command="true", timeout=5.0)
-  container = Container(SimpleNamespace(), probe=probe)
+  probe = _Probe(errors=[RuntimeError("not yet")], timeout=5.0)
 
-  with patch("kloudkit.testshed.docker.container.ReadinessCheck") as check:
-    container.wait()
+  Container(_native(), probe=probe).wait()
 
-  assert check.call_args.args == (container, probe)
-  check.return_value.wait.assert_called_once_with()
+  assert probe.errors == []
 
 
-def test_wait_resolves_probe_and_timeout_like_shed_config():
-  container = Container(
-    SimpleNamespace(), probe=ShellProbe(command="true", timeout=5.0)
-  )
+def test_wait_timeout_overrides_the_probe_timeout():
+  probe = _Probe(errors=[RuntimeError("no")] * 100, timeout=30.0)
 
-  with patch("kloudkit.testshed.docker.container.ReadinessCheck") as check:
-    container.wait(probe=ShellProbe(command="test -e /ready"), timeout=1.0)
-
-  assert check.call_args.args[1] == ShellProbe(
-    command="test -e /ready", timeout=1.0
-  )
+  with pytest.raises(pytest.fail.Exception, match="within 0.2s"):
+    Container(_native()).wait(probe, timeout=0.2)
 
 
 def test_wait_without_any_probe_raises():
   with pytest.raises(ValueError, match="no probe"):
-    Container(SimpleNamespace()).wait()
-
-  with pytest.raises(ValueError, match="no probe"):
-    Container(SimpleNamespace(), probe=ShellProbe(command="true")).wait(
-      probe=None
-    )
+    Container(_native()).wait()
 
 
 def _networked(networks, ip_address="10.0.0.9"):
@@ -94,6 +215,9 @@ def _networked(networks, ip_address="10.0.0.9"):
     reload=lambda: None,
     network_settings=SimpleNamespace(networks=networks, ip_address=ip_address),
   )
+
+
+_SESSION = SimpleNamespace(network="session")
 
 
 def test_ip_prefers_the_session_network():
@@ -104,17 +228,23 @@ def test_ip_prefers_the_session_network():
     }
   )
 
-  assert Container(native, session_network="session").ip() == "10.0.0.2"
+  assert Container(native, shed=_SESSION).ip() == "10.0.0.2"
 
 
 def test_ip_falls_back_to_the_first_network():
   native = _networked({"other": SimpleNamespace(ip_address="10.0.0.1")})
 
-  assert Container(native, session_network="session").ip() == "10.0.0.1"
+  assert Container(native, shed=_SESSION).ip() == "10.0.0.1"
+
+
+def test_ip_without_a_session_uses_the_first_network():
+  native = _networked({"other": SimpleNamespace(ip_address="10.0.0.1")})
+
+  assert Container(native).ip() == "10.0.0.1"
 
 
 @pytest.mark.parametrize("networks", [None, {}])
 def test_ip_without_networks_uses_the_settings_address(networks):
   native = _networked(networks)
 
-  assert Container(native, session_network="session").ip() == "10.0.0.9"
+  assert Container(native, shed=_SESSION).ip() == "10.0.0.9"

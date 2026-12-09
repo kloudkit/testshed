@@ -41,58 +41,54 @@ def test_to_dict():
   }
 
 
-def test_create_with_no_markers():
-  request = Mock()
-  request.node.get_closest_marker.return_value = None
-  request.node.nodeid = "test_module::test_function"
+def test_mutable_is_an_override():
+  config = ContainerConfig(
+    envs={}, volumes=(), args={}, test_name="test_example", mutable=True
+  )
 
-  config = ContainerConfig.create(request)
+  assert config.has_overrides
+
+
+def _request(*kwargs):
+  request = Mock()
+  request.node.nodeid = "test_module::test_function"
+  request.node.iter_markers.return_value = [Mock(kwargs=k) for k in kwargs]
+
+  return request
+
+
+def test_create_with_no_markers():
+  config = ContainerConfig.create(_request())
 
   assert config.envs == {}
   assert config.volumes == ()
   assert config.args == {}
+  assert config.mutable is False
   assert config.test_name == "test_module::test_function"
 
 
-def test_create_with_all_markers():
-  request = Mock()
-  request.node.nodeid = "test_module::test_function"
-
-  markers = {
-    "shed_env": Mock(kwargs={"ENV": "value"}),
-    "shed_volumes": Mock(args=("/vol1",)),
-    "shed_config": Mock(kwargs={"image": "test:latest"}),
-  }
-
-  request.node.get_closest_marker.side_effect = markers.get
+def test_create_merges_from_the_module_down_to_the_test():
+  module = {"envs": {"A": "module", "B": "module"}, "volumes": ("/m",)}
+  request = _request(
+    {"envs": {"A": "test"}},
+    {"volumes": ("/t",), "timeout": 5},
+    {**module, "timeout": 90, "image": "x"},
+  )
 
   config = ContainerConfig.create(request)
 
-  assert config.envs == {"ENV": "value"}
-  assert config.volumes == ("/vol1",)
-  assert config.args == {"image": "test:latest"}
-  assert config.test_name == "test_module::test_function"
+  request.node.iter_markers.assert_called_once_with("shed")
+  assert config.envs == {"A": "test", "B": "module"}
+  assert config.volumes == ("/m", "/t")
+  assert config.args == {"timeout": 5, "image": "x"}
+  assert module == {"envs": {"A": "module", "B": "module"}, "volumes": ("/m",)}
 
 
-def test_create_folds_shed_config_envs_and_volumes():
-  request = Mock()
-  request.node.nodeid = "test_module::test_function"
+def test_create_reads_mutable_apart_from_the_docker_options():
+  config = ContainerConfig.create(_request({"mutable": True}))
 
-  config_kwargs = {"envs": {"A": "cfg", "B": "cfg"}, "volumes": ["/a"], "u": 1}
-  markers = {
-    "shed_env": Mock(kwargs={"A": "env"}),
-    "shed_volumes": Mock(args=("/b",)),
-    "shed_config": Mock(kwargs=config_kwargs),
-  }
-
-  request.node.get_closest_marker.side_effect = markers.get
-
-  config = ContainerConfig.create(request)
-
-  assert config.envs == {"A": "env", "B": "cfg"}
-  assert config.volumes == ("/a", "/b")
-  assert config.args == {"u": 1}
-  assert "envs" in config_kwargs
+  assert config.mutable is True
+  assert config.args == {}
 
 
 def test_merge_with_no_overrides():
@@ -137,3 +133,11 @@ def test_merge_args_override():
   merged = config.merge(args={"b": "overridden", "c": "3"})
 
   assert merged.args == {"a": "1", "b": "overridden", "c": "3"}
+
+
+def test_merge_keeps_mutable():
+  config = ContainerConfig(
+    envs={}, volumes=(), args={}, test_name="test_fn", mutable=True
+  )
+
+  assert config.merge(envs={"A": "1"}).mutable is True

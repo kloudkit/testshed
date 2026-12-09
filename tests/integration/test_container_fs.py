@@ -1,6 +1,4 @@
-import shlex
-
-from kloudkit.testshed.docker.decorators import shed_mutable, shed_volumes
+from kloudkit.testshed import shed_mutable, shed_volumes
 
 import pytest
 
@@ -102,7 +100,7 @@ def test_missing_file_fails_cleanly(shed):
 @shed_mutable()
 def test_paths_with_shell_characters(shed):
   for path in ("/tmp/a b", "/tmp/x$y", "/tmp/it's"):
-    shed.execute(["mkdir", "-m", "750", shlex.quote(path)])
+    shed.execute(["mkdir", "-m", "750", path])
 
     assert shed.fs.exists(path)
     assert shed.fs.writable(path)

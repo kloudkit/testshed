@@ -1,19 +1,13 @@
 import pytest
 
 
-_MARKERS = (
-  "shed_config(**configs): assign generic configs to the `shed` instance",
-  "shed_env(**envs): assign environment variables to the `shed` instance",
-  (
-    "shed_volumes(*mounts): assign volume mounts to the `shed` instance."
-    " Supports tuples `(source, dest)` or `BaseVolume` objects"
-  ),
-  "shed_mutable(): force non-default shed for mutable tests operations",
+_MARKER = (
+  "shed(**settings): give the test its own `shed` container, set through"
+  " shed_config, shed_env, shed_volumes and shed_mutable"
 )
 
 
 def register(config: pytest.Config) -> None:
-  """Register all testshed-specific pytest markers."""
+  """Register the `shed` marker the decorators set."""
 
-  for marker in _MARKERS:
-    config.addinivalue_line("markers", marker)
+  config.addinivalue_line("markers", _MARKER)

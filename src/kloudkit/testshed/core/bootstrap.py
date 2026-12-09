@@ -1,4 +1,3 @@
-from pathlib import Path
 from typing import Literal
 
 from python_on_whales import docker
@@ -9,27 +8,24 @@ import pytest
 
 
 def _build(
-  image: str,
-  context_path: Path,
-  dockerfile: str,
+  spec: ImageSpec,
   *,
-  build_args: dict[str, str] | None = None,
-  target: str | None = None,
-  pull: bool = True,
+  args: dict[str, str],
+  pull: bool,
   builder: str | None = None,
 ) -> None:
-  print(f"Building image [{image}]")
+  print(f"Building image [{spec.ref}]")
   docker.build(
-    context_path=context_path,
-    file=Path(context_path) / dockerfile,
-    build_args=build_args or {},
-    target=target,
+    context_path=spec.context,
+    file=spec.context / spec.dockerfile,
+    build_args=args,
+    target=spec.target,
     builder=builder,
     load=True,
     provenance=False,
     pull=pull,
     progress="plain",
-    tags=image,
+    tags=spec.ref,
   )
 
 
@@ -41,46 +37,35 @@ def init_shed_network(network: str) -> None:
 
 
 def init_shed_image(
-  image: str,
-  *,
-  policy: Literal["missing", "always", "never", "build"],
-  context_path: Path,
-  dockerfile: str = "Dockerfile",
-  build_args: dict[str, str] | None = None,
-  target: str | None = None,
+  spec: ImageSpec, policy: Literal["missing", "always", "never", "build"]
 ) -> None:
-  """Acquire the Docker image based on the specified pull policy."""
-
-  def build() -> None:
-    _build(
-      image, context_path, dockerfile, build_args=build_args, target=target
-    )
+  """Acquire the shed image based on the pull policy."""
 
   match policy:
     case "never":
-      if not docker.image.exists(image):
-        raise pytest.UsageError(f"Required image [{image}] not found.")
+      if not docker.image.exists(spec.ref):
+        raise pytest.UsageError(f"Required image [{spec.ref}] not found.")
 
     case "build":
-      build()
+      _build(spec, args=spec.args, pull=True)
 
     case "always":
       try:
-        docker.pull(image)
+        docker.pull(spec.ref)
       except Exception as e:
-        raise pytest.UsageError(f"Pull of [{image}] failed ({e})") from e
+        raise pytest.UsageError(f"Pull of [{spec.ref}] failed ({e})") from e
 
     case "missing":
-      if docker.image.exists(image):
+      if docker.image.exists(spec.ref):
         return
 
       try:
-        print(f"Testing image [{image}] not found")
-        print(f"Attempting to pull image [{image}]")
-        docker.pull(image)
+        print(f"Testing image [{spec.ref}] not found")
+        print(f"Attempting to pull image [{spec.ref}]")
+        docker.pull(spec.ref)
       except Exception as e:
         print(f"Pull failed ({e})")
-        build()
+        _build(spec, args=spec.args, pull=True)
 
 
 def init_images(specs: list[ImageSpec], refs: dict[str, str]) -> None:
@@ -93,17 +78,6 @@ def init_images(specs: list[ImageSpec], refs: dict[str, str]) -> None:
       continue
 
     builder = builder or docker.context.inspect().name
-    build_args = dict(spec.args)
+    base = {"BASE_IMAGE": refs[spec.base]} if spec.base else {}
 
-    if spec.base:
-      build_args["BASE_IMAGE"] = refs[spec.base]
-
-    _build(
-      spec.ref,
-      spec.context,
-      spec.dockerfile,
-      build_args=build_args,
-      target=spec.target,
-      pull=False,
-      builder=builder,
-    )
+    _build(spec, args={**spec.args, **base}, pull=False, builder=builder)

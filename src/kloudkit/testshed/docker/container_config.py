@@ -10,12 +10,13 @@ class ContainerConfig:
   volumes: tuple[str, ...]
   args: dict[str, str]
   test_name: str
+  mutable: bool = False
 
   @property
   def has_overrides(self) -> bool:
-    """If any fields are non-empty."""
+    """If the test asked for a container of its own."""
 
-    return bool(self.envs or self.volumes or self.args)
+    return bool(self.envs or self.volumes or self.args or self.mutable)
 
   def to_dict(self) -> dict:
     """Return a plain dict with merged configs."""
@@ -40,27 +41,28 @@ class ContainerConfig:
       envs={**self.envs, **(envs or {})},
       volumes=self.volumes + tuple(volumes or ()),
       args={**self.args, **(args or {})},
+      mutable=self.mutable,
       test_name=self.test_name,
     )
 
   @classmethod
   def create(cls, request: pytest.FixtureRequest) -> Self:
-    """Create configs from a pytest request of the current node."""
+    """Merge the `shed` markers of a test, from its module down to itself."""
 
-    item = request.node
+    envs, volumes, args, mutable = {}, (), {}, False
 
-    config_marker = item.get_closest_marker("shed_config")
-    env_marker = item.get_closest_marker("shed_env")
-    volumes_marker = item.get_closest_marker("shed_volumes")
+    for marker in reversed(list(request.node.iter_markers("shed"))):
+      settings = dict(marker.kwargs)
 
-    args = dict(config_marker.kwargs) if config_marker else {}
+      envs = {**envs, **settings.pop("envs", {})}
+      volumes += tuple(settings.pop("volumes", ()))
+      mutable = settings.pop("mutable", False) or mutable
+      args = {**args, **settings}
 
     return cls(
-      envs=args.pop("envs", {}),
-      volumes=tuple(args.pop("volumes", ())),
-      test_name=item.nodeid,
+      envs=envs,
+      volumes=volumes,
       args=args,
-    ).merge(
-      envs=env_marker.kwargs if env_marker else None,
-      volumes=volumes_marker.args if volumes_marker else None,
+      mutable=mutable,
+      test_name=request.node.nodeid,
     )

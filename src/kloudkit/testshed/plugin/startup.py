@@ -7,12 +7,11 @@ from kloudkit.testshed.core.bootstrap import (
   init_shed_image,
   init_shed_network,
 )
-from kloudkit.testshed.core.images import load_images
+from kloudkit.testshed.core.images import ImageSpec, load_images
 from kloudkit.testshed.core.state import ShedState
 from kloudkit.testshed.docker.runtime.cleanup import Cleanup
 from kloudkit.testshed.plugin import session
 from kloudkit.testshed.plugin.fixtures import register as register_fixtures
-from kloudkit.testshed.plugin.markers import register as register_markers
 from kloudkit.testshed.plugin.validation import validate_config
 from kloudkit.testshed.utils.terminal import print_container_logs
 
@@ -52,7 +51,6 @@ def start(config: pytest.Config) -> None:
   """Bootstrap Docker image and network used in tests."""
 
   validate_config(config)
-  register_markers(config)
   register_fixtures(config)
 
   container_logs = (
@@ -84,13 +82,15 @@ def start(config: pytest.Config) -> None:
   if os.getenv("PYTEST_XDIST_WORKER"):
     return
 
-  init_shed_image(
-    state.image,
-    policy=config.getoption("shed_pull_policy"),
-    context_path=_resolve_path("build_context", config),
+  shed = ImageSpec(
+    name="shed",
+    ref=state.image,
+    context=_resolve_path("build_context", config),
     dockerfile=config.getoption("shed_dockerfile"),
-    build_args=_build_args(config),
+    args=_build_args(config),
     target=config.getoption("shed_build_target"),
   )
+
+  init_shed_image(shed, config.getoption("shed_pull_policy"))
 
   init_images(specs, state.images)

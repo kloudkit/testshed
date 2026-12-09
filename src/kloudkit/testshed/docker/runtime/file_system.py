@@ -7,9 +7,10 @@ from pathlib import Path
 
 import yaml
 from python_on_whales import docker
+from python_on_whales.exceptions import DockerException
 
 from kloudkit.testshed.core.wrapper import Wrapper
-from kloudkit.testshed.docker.runtime.error_handler import error_handler
+from kloudkit.testshed.docker.runtime.shell import Result
 
 
 _GLOB = re.compile(r"(\*|\?|\[[!^]?[\w.-]+\])")
@@ -60,16 +61,17 @@ class FileSystem(Wrapper["Container"]):
 
     return self.bytes(path).decode("utf-8")
 
-  @error_handler
   def bytes(self, path: str | Path) -> bytes:
     """Retrieve the content of a file as bytes."""
 
     with tempfile.NamedTemporaryFile(delete=True) as tmp_file:
-      docker.copy((self._wrapped.id, path), tmp_file.name)
+      try:
+        docker.copy((self._wrapped.id, path), tmp_file.name)
+      except DockerException as error:
+        self._wrapped._fail(Result.from_error(error).failure)
 
       return Path(tmp_file.name).read_bytes()
 
-  @error_handler
   def ls(self, path: str | Path, *, hidden=False) -> tuple[str, ...]:
     """Retrieve directory listing for a given path."""
 
@@ -80,7 +82,6 @@ class FileSystem(Wrapper["Container"]):
 
     return tuple(self._run("command", "ls", flags, path).splitlines())
 
-  @error_handler
   def _stat(self, path: str | Path, fmt: str) -> str:
     """Retrieve a `stat` format field for a given path."""
 

@@ -11,13 +11,11 @@ def download(
 ) -> bytes:
   """Download content from a URL."""
 
-  request_options = request_options or {}
-
   response = requests.request(
     method,
     url,
     allow_redirects=allow_redirects,
-    **request_options,
+    **{"timeout": 60, **(request_options or {})},
   )
 
   if raise_for_status:

@@ -7,6 +7,10 @@ from kloudkit.testshed.core.images import ImageSpec
 import pytest
 
 
+def _shed(**kwargs):
+  return ImageSpec(name="shed", ref="img:tag", context=Path("/ctx"), **kwargs)
+
+
 @pytest.mark.parametrize(
   ("dockerfile", "expected"),
   [
@@ -18,9 +22,7 @@ import pytest
 def test_build_resolves_the_dockerfile_in_the_context(
   docker, dockerfile, expected
 ):
-  bootstrap.init_shed_image(
-    "img:tag", policy="build", context_path=Path("/ctx"), **dockerfile
-  )
+  bootstrap.init_shed_image(_shed(**dockerfile), "build")
 
   assert docker.build.call_args.kwargs["file"] == Path(expected)
 
@@ -30,11 +32,7 @@ def test_build_always_builds_and_loads_without_provenance(docker):
   docker.image.exists.return_value = True
 
   bootstrap.init_shed_image(
-    "img:tag",
-    policy="build",
-    context_path=Path("/ctx"),
-    build_args={"VERSION": "1"},
-    target="runtime",
+    _shed(args={"VERSION": "1"}, target="runtime"), "build"
   )
 
   kwargs = docker.build.call_args.kwargs
@@ -50,7 +48,7 @@ def test_build_always_builds_and_loads_without_provenance(docker):
 def test_missing_uses_a_local_image(docker):
   docker.image.exists.return_value = True
 
-  bootstrap.init_shed_image("img:tag", policy="missing", context_path=Path("/"))
+  bootstrap.init_shed_image(_shed(), "missing")
 
   docker.pull.assert_not_called()
   docker.build.assert_not_called()
@@ -60,7 +58,7 @@ def test_missing_uses_a_local_image(docker):
 def test_missing_pulls_an_absent_image(docker):
   docker.image.exists.return_value = False
 
-  bootstrap.init_shed_image("img:tag", policy="missing", context_path=Path("/"))
+  bootstrap.init_shed_image(_shed(), "missing")
 
   docker.pull.assert_called_once_with("img:tag")
   docker.build.assert_not_called()
@@ -72,11 +70,7 @@ def test_missing_builds_when_the_pull_fails(docker):
   docker.pull.side_effect = RuntimeError("denied")
 
   bootstrap.init_shed_image(
-    "img:tag",
-    policy="missing",
-    context_path=Path("/"),
-    build_args={"VERSION": "1"},
-    target="runtime",
+    _shed(args={"VERSION": "1"}, target="runtime"), "missing"
   )
 
   kwargs = docker.build.call_args.kwargs
@@ -89,7 +83,7 @@ def test_missing_builds_when_the_pull_fails(docker):
 def test_always_pulls_and_never_builds(docker):
   docker.image.exists.return_value = True
 
-  bootstrap.init_shed_image("img:tag", policy="always", context_path=Path("/"))
+  bootstrap.init_shed_image(_shed(), "always")
 
   docker.pull.assert_called_once_with("img:tag")
   docker.build.assert_not_called()
@@ -100,9 +94,7 @@ def test_always_reports_a_failed_pull(docker):
   docker.pull.side_effect = RuntimeError("denied")
 
   with pytest.raises(pytest.UsageError, match=r"Pull of \[img:tag\] failed"):
-    bootstrap.init_shed_image(
-      "img:tag", policy="always", context_path=Path("/")
-    )
+    bootstrap.init_shed_image(_shed(), "always")
 
 
 @patch("kloudkit.testshed.core.bootstrap.docker")
@@ -110,7 +102,7 @@ def test_never_requires_a_local_image(docker):
   docker.image.exists.return_value = False
 
   with pytest.raises(pytest.UsageError, match=r"Required image \[img:tag\]"):
-    bootstrap.init_shed_image("img:tag", policy="never", context_path=Path("/"))
+    bootstrap.init_shed_image(_shed(), "never")
 
   docker.pull.assert_not_called()
 
@@ -119,7 +111,7 @@ def test_never_requires_a_local_image(docker):
 def test_never_accepts_a_local_image(docker):
   docker.image.exists.return_value = True
 
-  bootstrap.init_shed_image("img:tag", policy="never", context_path=Path("/"))
+  bootstrap.init_shed_image(_shed(), "never")
 
   docker.pull.assert_not_called()
   docker.build.assert_not_called()

@@ -1,102 +1,151 @@
+import shlex
 from unittest.mock import Mock
 
-from kloudkit.testshed.docker.runtime.shell import Shell
+from python_on_whales.client_config import Command
+from python_on_whales.exceptions import DockerException, NoSuchContainer
+
+from kloudkit.testshed.docker.runtime.shell import Result, Shell
 
 import pytest
 
 
+def _error(stdout=b"", stderr=b"", return_code=1, kind=DockerException):
+  return kind(
+    command_launched=[],
+    return_code=return_code,
+    stdout=stdout,
+    stderr=stderr,
+  )
+
+
+def _shell():
+  return Shell(Mock(id="abc", docker_cmd=Command(["docker"])))
+
+
 @pytest.fixture
-def mock_shell():
-  wrapped = Mock()
+def run(monkeypatch):
+  run = Mock(return_value=("", ""))
 
-  return wrapped, Shell(
-    wrapped, sh_path="/bin/sh", bash_path="/bin/bash", zsh_path="/usr/bin/zsh"
-  )
+  monkeypatch.setattr("kloudkit.testshed.docker.runtime.shell.run", run)
 
-
-def test_call_uses_default_shell(mock_shell):
-  wrapped, shell = mock_shell
-
-  shell(["echo", "test"])
-
-  wrapped.execute.assert_called_once_with(
-    ["/bin/sh", "-c", "echo test"], user=None
-  )
+  return run
 
 
-def test_call_uses_configured_shell():
-  wrapped = Mock()
-  shell = Shell(wrapped, sh_path="/bin/sh", shell="/bin/bash")
-
-  shell(["echo", "test"])
-
-  wrapped.execute.assert_called_once_with(
-    ["/bin/bash", "-c", "echo test"], user=None
-  )
+@pytest.mark.parametrize(("exit_code", "ok"), [(0, True), (1, False)])
+def test_result_ok(exit_code, ok):
+  assert Result(exit_code, "", "").ok is ok
 
 
 @pytest.mark.parametrize(
-  ("method", "path", "expected_shell"),
+  ("stdout", "stderr", "expected"),
   [
-    ("sh", "sh_path", "/bin/sh"),
-    ("bash", "bash_path", "/bin/bash"),
-    ("zsh", "zsh_path", "/usr/bin/zsh"),
+    ("out", "err", "out\nerr"),
+    ("out", "", "out"),
+    ("", "err", "err"),
+    ("", "", ""),
   ],
 )
-def test_shell_methods(method, path, expected_shell):
-  wrapped = Mock()
-  shell = Shell(wrapped, **{path: expected_shell})
+def test_result_output_joins_the_streams(stdout, stderr, expected):
+  assert Result(1, stdout, stderr).output == expected
 
-  getattr(shell, method)(["echo", "test"])
 
-  wrapped.execute.assert_called_once_with(
-    [expected_shell, "-c", "echo test"], user=None
+def test_result_from_error_keeps_the_code_and_streams():
+  assert Result.from_error(_error(b"out\n", b"err\n", 3)) == Result(
+    3, "out", "err"
   )
 
 
-def test_login_shell():
-  wrapped = Mock()
-  shell = Shell(wrapped, sh_path="/bin/sh", login_shell=True)
+def test_result_from_error_handles_missing_streams():
+  assert Result.from_error(_error(None, None)) == Result(1, "", "")
 
-  shell.sh(["echo", "test"])
 
-  wrapped.execute.assert_called_once_with(
-    ["/bin/sh", "-cli", "echo test"], user=None
+def test_failure_uses_stderr():
+  result = Result(1, "", "cat: can't open '/nope': No such file\n")
+
+  assert result.failure == "cat: can't open '/nope': No such file"
+
+
+def test_failure_strips_the_oci_prefix_from_stdout():
+  result = Result(
+    127,
+    "OCI runtime exec failed: exec failed: unable to start container "
+    'process: exec: "nope": executable file not found in $PATH: unknown\n',
+    "",
+  )
+
+  assert result.failure == (
+    'exec: "nope": executable file not found in $PATH: unknown'
   )
 
 
-def test_login_shell_as_parameter(mock_shell):
-  wrapped, shell = mock_shell
+def test_failure_prefers_stderr():
+  assert Result(1, "some stdout", "the error").failure == "the error"
 
-  shell.sh(["echo", "test"], login_shell=True)
 
-  wrapped.execute.assert_called_with(
-    ["/bin/sh", "-cli", "echo test"], user=None
+def test_failure_without_output():
+  assert Result(1, "", "").failure == "Command failed"
+
+
+def test_execute_builds_the_command(run):
+  run.return_value = ("out", "err")
+
+  result = _shell().execute(
+    "true",
+    shell="bash -l",
+    user="app",
+    envs={"A": "1"},
+    workdir="/w",
+    detach=True,
   )
 
+  assert result == Result(0, "out", "err")
+  assert run.call_args.args[0] == [
+    "docker",
+    "exec",
+    "--detach",
+    "--user",
+    "app",
+    "--workdir",
+    "/w",
+    "--env",
+    "A=1",
+    "abc",
+    "bash",
+    "-l",
+    "-c",
+    "true",
+  ]
 
-def test_user_parameter_override():
-  wrapped = Mock()
-  shell = Shell(wrapped, sh_path="/bin/sh", user="default_user")
 
-  shell.sh(["echo", "test"], user="override_user")
+def test_execute_runs_through_sh_without_options(run):
+  _shell().execute("echo hi")
 
-  wrapped.execute.assert_called_once_with(
-    ["/bin/sh", "-c", "echo test"], user="override_user"
-  )
+  assert run.call_args.args[0] == [
+    "docker",
+    "exec",
+    "abc",
+    "sh",
+    "-c",
+    "echo hi",
+  ]
 
 
-def test_check_false_still_fails_on_missing_container(monkeypatch):
-  from python_on_whales.client_config import Command
-  from python_on_whales.exceptions import NoSuchContainer
+def test_execute_quotes_a_list_command(run):
+  command = ["printf", "%s|", "a b", "c;d"]
 
-  gone = NoSuchContainer(["docker"], 1, b"", b"No such container: abc")
-  monkeypatch.setattr(
-    "kloudkit.testshed.docker.runtime.shell.run", Mock(side_effect=gone)
-  )
-  shell = Shell(
-    Mock(id="abc", docker_cmd=Command(["docker"])), sh_path="/bin/sh"
-  )
+  _shell().execute(command)
 
-  with pytest.raises(pytest.fail.Exception):
-    shell("true", check=False)
+  assert run.call_args.args[0][-1] == shlex.join(command)
+
+
+def test_execute_returns_a_failed_result(run):
+  run.side_effect = _error(b"", b"boom\n", 2)
+
+  assert _shell().execute("false") == Result(2, "", "boom")
+
+
+def test_execute_raises_for_a_missing_container(run):
+  run.side_effect = _error(kind=NoSuchContainer)
+
+  with pytest.raises(NoSuchContainer):
+    _shell().execute("true")

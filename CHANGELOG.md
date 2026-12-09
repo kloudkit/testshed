@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- ✨ Import everything from `kloudkit.testshed`: the markers, `Container`, `Result`, the probes,
+  the volumes, `Wrapper` and `semver`
+- ✨ Wait on a function with `container.wait(fn)`, which retries it until it returns something
+  truthy and returns that
+- ✨ Read an HTTP status from inside a container with `container.http_status(url, *curl_args)`
+- ✨ Set the user and shell every command runs with in `shed_container_defaults["exec"]`, flags
+  included *(`{"user": "app", "shell": "zsh -li"}`)*, and pick a shell per call with
+  `execute(..., shell="bash")`
+- ✨ Combine markers on a module, a class and a test: `envs` merge, `volumes` add up and every
+  other setting comes from the nearest level
+- ✨ Join stdout and stderr with `Result.output`
+- ✨ Read the error a failed command reports with `Result.failure`
+- ✨ Look up `proc.cmdline` and `proc.environ` by PID or by process name
+
+### Changed
+
+- 💥 Stop exporting from `kloudkit.testshed.docker`, `kloudkit.testshed.core` and
+  `kloudkit.testshed.playwright`; import from `kloudkit.testshed`, which no longer exports
+  `DockerException`
+- 💥 Replace `execute.bash()`, `.sh()`, `.zsh()` and `login_shell=` with
+  `execute(..., shell=...)`, and the `Container` attributes `DEFAULT_USER`, `DEFAULT_SHELL`,
+  `LOGIN_SHELL`, `BASH_PATH`, `SH_PATH` and `ZSH_PATH` with the `exec` defaults
+- 💥 Remove `raises=`: pass `check=False` and assert on the `Result`
+- 💥 Run a container to completion *(`detach=False`)* like `execute`: a non-zero exit fails the
+  test, and `check=False` returns a `Result` instead of raising `DockerException`
+- 💥 Take a probe's main setting by position and `timeout` by keyword only
+  *(`ShellProbe("pg_isready")`, `LogProbe("ready")`)*; `HttpProbe`'s `host`, `port` and
+  `endpoint` become one `url` *(`HttpProbe("localhost:8080/health")`)*
+- 💥 Replace the default probe whole with the one a test passes, instead of merging the fields
+  of a probe of the same type
+- 💥 Pass the probe to `container.wait()` by position *(`wait(ShellProbe(...))`, was
+  `wait(probe=...)`)*
+- 💥 Set one `shed` marker from the four decorators; `@pytest.mark.shed(mutable=True)` replaces
+  `@pytest.mark.shed_mutable`
+- 💥 Return a plain `Container` from `shed_attach`, without the defaults' `container_class`
+- 💥 Remove `Container.run` and `Container.attach`
+- ⏪ Import Docker and Playwright with the package again, so its names keep their types; pytest
+  runs without `--shed` pay ~0.5s
+- ♻️ Run both modes of `execute` through one `docker exec` path, and wait for probes and
+  functions with one loop in `Container.wait`
+
+### Fixed
+
+- 🐛 Register the `shed` marker without `--shed` too, so `--no-shed` collects marked tests under
+  `--strict-markers`
+- 🐛 Quote list commands *(`shlex.join`)* instead of joining them unquoted, so an item with a
+  space, `;` or `$` stays one literal argument
+- 🐛 Pass every option to `execute(..., check=False)`; options other than `user`, `workdir` and
+  `envs` raised `TypeError`
+- 🐛 Time out `RemoteVolume` and `downloader` downloads after 60s instead of hanging
+
 ## [0.1.2] - 2026-12-02
 
 ### Fixed

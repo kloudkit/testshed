@@ -1,13 +1,9 @@
 import contextlib
 import time
-from typing import TYPE_CHECKING
-
-from python_on_whales.exceptions import DockerException
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 from kloudkit.testshed.docker.probes.probe import Probe
-from kloudkit.testshed.docker.runtime.error_handler import error_message
-
-import pytest
 
 
 if TYPE_CHECKING:
@@ -16,40 +12,60 @@ if TYPE_CHECKING:
 
 class ReadinessCheck:
   LOG_TAIL = 20
+  TIMEOUT = 30.0
 
   def __init__(
-    self, container: "Container", probe: Probe, *, container_logs=None
+    self,
+    container: "Container",
+    check: Probe | Callable[[], Any],
+    *,
+    timeout: float | None = None,
   ):
     self._container: Container = container
-    self._probe: Probe = probe
-    self._container_logs = container_logs
+    self._check = check
 
-  def wait(self) -> None:
-    """Wait until a container passes the probe check."""
+    if isinstance(check, Probe):
+      self._message = check.failure_message
+      self._timeout = check.timeout if timeout is None else timeout
+    else:
+      self._message = "Condition was not met"
+      self._timeout = self.TIMEOUT if timeout is None else timeout
 
-    deadline = time.monotonic() + self._probe.timeout
-    message = self._probe.failure_message
+  def wait(self) -> Any:
+    """Retry the check until it passes, and return what it returned."""
 
-    while time.monotonic() < deadline:
+    deadline = time.monotonic() + self._timeout
+
+    while True:
       try:
-        self._probe.check(self._container)
+        if value := self._attempt():
+          return value
 
-        return
+        detail = repr(value)
       except Exception as error:
-        detail = (
-          error_message(error)
-          if isinstance(error, DockerException)
-          else str(error)
+        detail = str(error)
+
+      exit_code = self._exit_code()
+
+      if exit_code is not None:
+        self._container._fail(self._exited_message(exit_code))
+
+      if time.monotonic() >= deadline:
+        self._container._fail(
+          f"{self._message} within {self._timeout}s\nLast attempt: {detail}"
         )
-        message = f"{self._probe.failure_message}\nLast attempt: {detail}"
-        exit_code = self._exit_code()
 
-        if exit_code is not None:
-          self._fail(self._exited_message(exit_code))
+      time.sleep(0.1)
 
-        time.sleep(0.1)
+  def _attempt(self) -> Any:
+    """Run the check once; a probe passes when it does not raise."""
 
-    self._fail(message)
+    if not isinstance(self._check, Probe):
+      return self._check()
+
+    self._check.check(self._container)
+
+    return True
 
   def _exit_code(self) -> int | None:
     """Exit code of the container once it stopped, `None` while it runs."""
@@ -63,11 +79,10 @@ class ReadinessCheck:
     return None if state.running else state.exit_code
 
   def _exited_message(self, exit_code: int) -> str:
-    """Failure message for a container that exited before it was ready."""
+    """Failure message for a container that exited while being waited on."""
 
     message = (
-      f"Container exited with code {exit_code} before it was ready:"
-      f" {self._probe.failure_message}"
+      f"Container exited with code {exit_code} while waiting: {self._message}"
     )
 
     with contextlib.suppress(Exception):
@@ -77,12 +92,3 @@ class ReadinessCheck:
         message += f"\n--- last {self.LOG_TAIL} lines of its logs ---\n{logs}"
 
     return message
-
-  def _fail(self, message: str) -> None:
-    """Fail the test, printing the container's logs when asked to."""
-
-    if self._container_logs:
-      with contextlib.suppress(Exception):
-        self._container_logs(self._container.logs())
-
-    pytest.fail(message, pytrace=False)
