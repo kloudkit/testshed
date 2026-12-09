@@ -16,7 +16,7 @@ from kloudkit.testshed.docker.volumes.remote_volume import RemoteVolume
 from kloudkit.testshed.utils.version import semver
 
 
-__version__ = "0.1.2"
+__version__ = "0.2.0"
 
 __all__ = (
   "Container",
