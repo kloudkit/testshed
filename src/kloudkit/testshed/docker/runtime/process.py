@@ -1,5 +1,4 @@
 from kloudkit.testshed.core.wrapper import Wrapper
-from kloudkit.testshed.docker.runtime.error_handler import error_handler
 
 
 class Process(Wrapper["Container"]):
@@ -18,7 +17,26 @@ class Process(Wrapper["Container"]):
       int(pid): value.replace("\0", " ").strip() for pid, _, value in entries
     }
 
-  @error_handler
+  def _pid(self, target: int | str, full: bool) -> int:
+    """Resolve a PID, or the first PID matching a process name."""
+
+    if isinstance(target, int):
+      return target
+
+    pids = self.pids(target, full=full)
+
+    if not pids:
+      raise LookupError(f"no running process named {target!r}")
+
+    return pids[0]
+
+  def _environ(self, pid: int | str, **kwargs) -> dict[str, str]:
+    """Read `/proc/<pid>/environ` as a dict."""
+
+    raw = self._wrapped.execute(f"cat /proc/{pid}/environ", **kwargs)
+
+    return dict(entry.partition("=")[::2] for entry in raw.split("\0") if entry)
+
   def pids(self, name: str, *, full: bool = False) -> tuple[int, ...]:
     """Retrieve PIDs by process name, or by command line with `full=True`."""
 
@@ -34,23 +52,18 @@ class Process(Wrapper["Container"]):
 
     return bool(self.pids(name, full=full))
 
-  @error_handler
-  def cmdline(self, name: str, *, full: bool = False) -> str:
-    """Retrieve the space-joined command line of the first `name` match."""
+  def cmdline(self, target: int | str, *, full: bool = False) -> str:
+    """Retrieve the space-joined command line of a PID or process name."""
 
-    pids = self.pids(name, full=full)
-
-    if not pids:
-      raise LookupError(f"no running process named {name!r}")
+    pid = self._pid(target, full)
 
     return self._wrapped.execute(
-      f"tr '\\0' ' ' < /proc/{pids[0]}/cmdline"
+      f"tr '\\0' ' ' < /proc/{pid}/cmdline"
     ).removesuffix(" ")
 
-  @error_handler
-  def environ(self, pid: int | str = 1, **kwargs) -> dict[str, str]:
-    """Retrieve the environment of `pid` as a dict."""
+  def environ(
+    self, target: int | str = 1, *, full: bool = False, **kwargs
+  ) -> dict[str, str]:
+    """Retrieve the environment of a PID or process name as a dict."""
 
-    raw = self._wrapped.execute(f"cat /proc/{pid}/environ", **kwargs)
-
-    return dict(entry.partition("=")[::2] for entry in raw.split("\0") if entry)
+    return self._environ(self._pid(target, full), **kwargs)

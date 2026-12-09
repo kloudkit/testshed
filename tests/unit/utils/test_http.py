@@ -15,6 +15,7 @@ def test_download_basic(mock_request):
     "get",
     "https://example.com/file",
     allow_redirects=True,
+    timeout=60,
   )
   mock_response.raise_for_status.assert_called_once()
   assert result == b"hello"
@@ -49,6 +50,14 @@ def test_download_with_custom_method_and_options(mock_request):
     "post",
     "https://example.com/api",
     allow_redirects=False,
+    timeout=60,
     json={"key": "value"},
   )
   assert result == b"data"
+
+
+@patch("kloudkit.testshed.utils.http.requests.request")
+def test_download_timeout_can_be_overridden(mock_request):
+  download("https://example.com/file", request_options={"timeout": 5})
+
+  assert mock_request.call_args.kwargs["timeout"] == 5

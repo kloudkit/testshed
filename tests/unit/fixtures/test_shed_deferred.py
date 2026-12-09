@@ -11,6 +11,7 @@ def _config(envs=None, volumes=(), args=None, test_name="test_fn"):
     envs=envs or {},
     volumes=volumes,
     args=args or {},
+    mutable=False,
     test_name=test_name,
   )
 
@@ -92,11 +93,11 @@ def test_deferred_multiple_calls(factory):
 def test_deferred_picks_up_markers_via_container_config(factory):
   request = Mock(spec=pytest.FixtureRequest)
   request.node.nodeid = "module::test_fn"
-  request.node.get_closest_marker.side_effect = {
-    "shed_env": Mock(kwargs={"DEBUG": "true"}),
-    "shed_volumes": Mock(args=(("host", "/in/container"),)),
-    "shed_config": Mock(kwargs={"workdir": "/tmp"}),
-  }.get
+  request.node.iter_markers.return_value = [
+    Mock(kwargs={"envs": {"DEBUG": "true"}}),
+    Mock(kwargs={"volumes": (("host", "/in/container"),)}),
+    Mock(kwargs={"workdir": "/tmp"}),
+  ]
 
   deploy = _make_deferred_deploy(ContainerConfig.create(request), factory)
   deploy()

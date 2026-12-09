@@ -26,9 +26,7 @@ def test_package_installed(shed, package):
 
 
 def test_serves_home_page(shed):
-  command = "curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/"
-
-  assert shed.execute(command) == "200"
+  assert shed.http_status("localhost:8080/") == 200
 ```
 
 `test_package_installed` asserts through `execute` alone: a missing package exits non-zero and
@@ -37,7 +35,7 @@ fails the test.
 ## Change the Container
 
 ```python
-from kloudkit.testshed.docker.decorators import shed_mutable
+from kloudkit.testshed import shed_mutable
 
 
 @shed_mutable()
@@ -51,8 +49,7 @@ def test_cache_clear_removes_files(shed):
 ## Configure the Startup
 
 ```python
-from kloudkit.testshed.docker import InlineVolume
-from kloudkit.testshed.docker.decorators import shed_env, shed_volumes
+from kloudkit.testshed import InlineVolume, shed_env, shed_volumes
 
 
 @shed_env(APP_PORT="8080", APP_DEBUG="true")
@@ -76,8 +73,7 @@ The test with `@shed_env` restates `APP_PORT`: any marker drops the default `env
 Start the dependency, then start the app pointed at its address:
 
 ```python
-from kloudkit.testshed.docker import ShellProbe
-from kloudkit.testshed.docker.decorators import shed_env
+from kloudkit.testshed import ShellProbe, shed_env
 
 
 @shed_env(
@@ -94,7 +90,7 @@ def test_connects_to_postgres(docker_sidecar, shed_deferred):
       "POSTGRES_USER": "app",
       "POSTGRES_PASSWORD": "secret",
     },
-    probe=ShellProbe(command="pg_isready -U app"),
+    probe=ShellProbe("pg_isready -U app"),
   )
 
   app = shed_deferred(envs={"DB_HOST": postgres.ip()})
@@ -108,7 +104,7 @@ Prepare the dependency with `execute` before starting the app when it needs data
 ```python
 @shed_env(FEATURE_STORE="redis")
 def test_reads_feature_flag(docker_sidecar, shed_deferred):
-  redis = docker_sidecar("redis:alpine", probe=ShellProbe(command="redis-cli ping"))
+  redis = docker_sidecar("redis:alpine", probe=ShellProbe("redis-cli ping"))
   redis.execute("redis-cli SET feature:beta on")
 
   app = shed_deferred(envs={"REDIS_HOST": redis.ip()})
@@ -121,7 +117,7 @@ def test_reads_feature_flag(docker_sidecar, shed_deferred):
 ```python
 import pytest
 
-from kloudkit.testshed.docker import HttpProbe
+from kloudkit.testshed import HttpProbe
 
 
 @pytest.fixture(scope="module")
@@ -132,7 +128,7 @@ def web(docker_module_sidecar):
       ("nginx.conf", "/etc/nginx/conf.d/default.conf"),
       ("certs", "/etc/nginx/certs"),
     ],
-    probe=HttpProbe(port=80, command="wget -qO-"),
+    probe=HttpProbe("localhost:80", command="wget -qO-"),
   )
 
 
@@ -151,38 +147,34 @@ The module fixture starts nginx once for every test in the file.
 ## Expect a Startup Failure
 
 `detach=False` runs the container to the end and returns its output.
-A non-zero exit raises `DockerException`, so assert on it with `pytest.raises`:
+A non-zero exit fails the test, so pass `check=False` and assert on the `Result`:
 
 ```python
-import pytest
-
-from kloudkit.testshed.docker import DockerException
-from kloudkit.testshed.docker.decorators import shed_env
+from kloudkit.testshed import shed_env
 
 
 @shed_env(DB_HOST="nonexistent-host", CONNECT_TIMEOUT="1")
 def test_exits_without_database(shed_deferred):
-  with pytest.raises(DockerException, match="Database connection failed"):
-    shed_deferred(detach=False)
+  result = shed_deferred(detach=False, check=False)
+
+  assert not result.ok
+  assert "Database connection failed" in result.output
 ```
 
-`match` searches the whole error, so it finds text the container wrote to stderr too.
-To assert on more than one line, catch the error and check its text:
+`output` joins stdout and stderr, so it finds text the container wrote to either.
+Assert on more than one line the same way:
 
 ```python
-from kloudkit.testshed.docker.decorators import shed_volumes
+from kloudkit.testshed import shed_volumes
 
 
 @shed_volumes(("hooks/fail.sh", "/app/hooks/pre-start/01-fail.sh"))
 def test_failing_hook_stops_startup(shed_deferred):
-  with pytest.raises(DockerException) as error:
-    shed_deferred(detach=False)
+  result = shed_deferred(detach=False, check=False)
 
-  assert "Hook failed:" in str(error.value)
-  assert "==> Starting" not in str(error.value)
+  assert "Hook failed:" in result.output
+  assert "==> Starting" not in result.output
 ```
-
-`error.value.stdout` holds only the container's stdout; stderr isn't kept on the exception.
 
 Keep timeouts in the image short through its env vars, so a failure test doesn't wait
 minutes.
@@ -190,7 +182,7 @@ minutes.
 ## Run a One-Shot Mode
 
 ```python
-from kloudkit.testshed.docker.decorators import shed_env
+from kloudkit.testshed import shed_env
 
 
 @shed_env(APP_MODE="migrate")
@@ -203,8 +195,7 @@ def test_migrate_mode(shed_deferred):
 ## Wait for a Line, Then Assert
 
 ```python
-from kloudkit.testshed.docker import LogProbe
-from kloudkit.testshed.docker.decorators import shed_config, shed_volumes
+from kloudkit.testshed import LogProbe, shed_config, shed_volumes
 
 
 HOOKS = (
@@ -214,7 +205,7 @@ HOOKS = (
 
 
 @shed_volumes(*HOOKS)
-@shed_config(probe=LogProbe(pattern=r"\[hook\] second"))
+@shed_config(probe=LogProbe(r"\[hook\] second"))
 def test_hooks_run_in_order(shed_deferred):
   logs = shed_deferred().logs()
 
@@ -227,28 +218,10 @@ container fails.
 ## Poll Mid-Test
 
 When something changes after the container is up *(a restarted process, a reloaded config)*,
-poll with a deadline instead of sleeping a fixed time:
+pass `wait` a function instead of sleeping a fixed time:
 
 ```python
-import time
-
-import pytest
-
-
-def wait_for(predicate, *, timeout=15.0, message="condition not met"):
-  deadline = time.monotonic() + timeout
-
-  while time.monotonic() < deadline:
-    if predicate():
-      return
-
-    time.sleep(0.25)
-
-  pytest.fail(f"{message} within {timeout}s")
-```
-
-```python
-from kloudkit.testshed.docker.decorators import shed_mutable
+from kloudkit.testshed import shed_mutable
 
 
 @shed_mutable()
@@ -261,8 +234,11 @@ def test_supervisor_restarts_worker(shed):
 
     return bool(pids) and pids[0] != old
 
-  wait_for(restarted, message="worker restart")
+  shed.wait(restarted, timeout=15)
 ```
+
+`wait` retries the function until it returns something truthy, and fails the test with its
+last attempt when time runs out.
 
 ## Several Containers of the Image
 

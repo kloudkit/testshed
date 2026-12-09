@@ -1,18 +1,17 @@
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from kloudkit.testshed.docker.container import Container
 from kloudkit.testshed.fixtures.attach import _make_attach
 
 import pytest
 
 
-def _container(networks=None):
-  wrapped = SimpleNamespace(
+def _native(networks=None):
+  return SimpleNamespace(
     network_settings=SimpleNamespace(networks=networks or {}),
     remove=Mock(),
   )
-
-  return SimpleNamespace(wrapped=wrapped)
 
 
 @pytest.fixture
@@ -26,12 +25,11 @@ def state():
 
 
 def test_attach_connects_then_finalizer_disconnects(request_mock, state):
-  container = _container()
-  wrapped = container.wrapped
-  container_class = Mock(attach=Mock(return_value=container))
+  wrapped = _native()
 
   with patch("kloudkit.testshed.fixtures.attach.docker") as docker:
-    _make_attach(request_mock, state, container_class)("svc")
+    docker.container.inspect.return_value = wrapped
+    _make_attach(request_mock, state)("svc")
 
     docker.network.connect.assert_called_once_with("shed-net", wrapped)
 
@@ -42,25 +40,23 @@ def test_attach_connects_then_finalizer_disconnects(request_mock, state):
 
 
 def test_attach_skips_when_already_connected(request_mock, state):
-  container = _container(networks={"shed-net": object()})
-  container_class = Mock(attach=Mock(return_value=container))
-
   with patch("kloudkit.testshed.fixtures.attach.docker") as docker:
-    _make_attach(request_mock, state, container_class)("svc")
+    docker.container.inspect.return_value = _native({"shed-net": object()})
+    _make_attach(request_mock, state)("svc")
 
   docker.network.connect.assert_not_called()
   request_mock.addfinalizer.assert_not_called()
 
 
-def test_attach_passes_the_log_printer_and_network(request_mock, state):
-  state.container_logs = Mock()
-  container_class = Mock(
-    attach=Mock(return_value=_container(networks={"shed-net": object()}))
-  )
+def test_attach_wraps_a_plain_container_with_the_session(request_mock, state):
+  wrapped = _native({"shed-net": object()})
 
-  with patch("kloudkit.testshed.fixtures.attach.docker"):
-    _make_attach(request_mock, state, container_class)("svc")
+  with patch("kloudkit.testshed.fixtures.attach.docker") as docker:
+    docker.container.inspect.return_value = wrapped
+    container = _make_attach(request_mock, state)("svc")
 
-  container_class.attach.assert_called_once_with(
-    "svc", container_logs=state.container_logs, session_network="shed-net"
-  )
+  docker.container.inspect.assert_called_once_with("svc")
+  assert type(container) is Container
+  assert container.wrapped is wrapped
+  assert container._get("shed") is state
+  assert container._get("exec") is None

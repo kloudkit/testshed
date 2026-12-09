@@ -1,7 +1,7 @@
 # Fixtures and Options
 
 Every fixture, marker, container argument and command-line option TestShed adds.
-Fixtures and markers exist only when `--shed` is passed.
+Fixtures exist only when `--shed` is passed; the `shed` marker is registered on every run.
 
 ## Container Fixtures
 
@@ -26,6 +26,8 @@ Fixtures and markers exist only when `--shed` is passed.
 - **`shed_attach`:** joins the container to the session's network for the test, so other
   containers reach it by name, and leaves it afterwards. It must already be running, is never
   stopped or removed, and needs the network, so it fails with `--shed-skip-bootstrap`.
+  It always returns a plain `Container`: the defaults' `exec` and `container_class` don't
+  apply.
 - **`docker_sidecar`:** ignores `shed_container_defaults`. Use the module and session variants
   inside your own fixture of the same scope.
 - **`playwright_browser`:** runs `mcr.microsoft.com/playwright` at the installed `playwright`
@@ -48,10 +50,11 @@ Fixtures and markers exist only when `--shed` is passed.
 
 `downloader` also takes `method`, `allow_redirects`, `raise_for_status` and
 `request_options` *(passed to `requests`)*.
+It times out after 60 s; `request_options={"timeout": ...}` changes that.
 
 ## Markers
 
-Import them from `kloudkit.testshed.docker.decorators`.
+Import them from `kloudkit.testshed`.
 
 | Marker                   | Effect                                                            |
 | ------------------------ | ----------------------------------------------------------------- |
@@ -60,9 +63,10 @@ Import them from `kloudkit.testshed.docker.decorators`.
 | `@shed_config(**kwargs)` | Pass container arguments *(see below)*.                           |
 | `@shed_mutable()`        | Give the test its own container, without other settings.          |
 
-- Markers work on a test, a class or a module *(`pytestmark = [...]`)*.
-- The closest one wins and replaces the others of its kind; values are not merged.
-- Each kind applies once per test.
+- They all set one pytest marker, `shed`, so `--no-shed` works with `--strict-markers`.
+- Markers work on a test, a class or a module *(`pytestmark = [...]`)*, and combine: `envs`
+  merge *(the nearest level wins for a key)*, `volumes` add up, and every other setting
+  comes from the nearest level.
 - They affect `shed` and `shed_deferred`, not sidecars.
 
 ## Container Arguments
@@ -78,14 +82,17 @@ python-on-whales' `docker.run` *(`envs`, `publish`, `command`, `entrypoint`, `us
 | `container_class` | The `Container` subclass to wrap the container in.                                  |
 | `volumes`         | `(source, dest)` tuples or volume objects, mounted read-only.                       |
 | `networks`        | Networks to join instead of the session's network.                                  |
-| `detach`          | `False` runs the container to completion and returns its output.                    |
+| `detach`          | `False` runs the container to completion and returns its stdout; a non-zero exit fails the test. |
+| `check`           | With `detach=False`, `False` returns a `Result` instead of failing.                 |
 
 Containers always start with `remove=True` and the session's labels.
+`shed_container_defaults` also takes `exec`, `{"user": ..., "shell": ...}` for every
+command *(see [setup](setup.md#suite-wide-defaults))*.
 
 ## Volumes
 
 ```python
-from kloudkit.testshed.docker import InlineVolume, RemoteVolume
+from kloudkit.testshed import InlineVolume, RemoteVolume
 
 ("nginx.conf", "/etc/nginx/nginx.conf")                       # stubs-relative source
 ("/etc/hostname", "/test/hostname")                           # absolute source
@@ -94,7 +101,7 @@ RemoteVolume("/app/config.json", "https://example.com/c.json")  # downloaded fir
 ```
 
 `RemoteVolume` also takes `mode`, `method`, `allow_redirects`, `raise_for_status` and
-`request_options`.
+`request_options`; the download times out after 60 s unless `request_options` sets `timeout`.
 A directory works as a source too.
 
 ## Command-Line Options

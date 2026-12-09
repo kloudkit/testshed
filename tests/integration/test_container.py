@@ -1,6 +1,4 @@
-from kloudkit.testshed.docker.probes.http_probe import HttpProbe
-from kloudkit.testshed.docker.probes.readiness_check import ReadinessCheck
-from kloudkit.testshed.docker.probes.shell_probe import ShellProbe
+from kloudkit.testshed import HttpProbe, Result, ShellProbe
 
 import pytest
 
@@ -9,6 +7,26 @@ def test_run_string(docker_sidecar):
   result = docker_sidecar("alpine", command=["echo", "test"], detach=False)
 
   assert result == "test"
+
+
+def test_run_to_completion_fails_the_test(docker_sidecar):
+  with pytest.raises(pytest.fail.Exception, match="boom"):
+    docker_sidecar(
+      "alpine", command=["sh", "-c", "echo boom; exit 3"], detach=False
+    )
+
+
+def test_run_to_completion_check_false_returns_a_result(docker_sidecar):
+  result = docker_sidecar(
+    "alpine",
+    command=["sh", "-c", "echo out; exit 3"],
+    detach=False,
+    check=False,
+  )
+
+  assert result.exit_code == 3
+  assert result.stdout == "out"
+  assert isinstance(result, Result)
 
 
 def test_ip(docker_sidecar):
@@ -35,12 +53,8 @@ def test_readiness_timeout(docker_sidecar):
     "alpine", command=["sleep", "infinity"], detach=True
   )
 
-  readiness_check = ReadinessCheck(
-    container, HttpProbe(host="http://unreachable", timeout=0.1)
-  )
-
   with pytest.raises(pytest.fail.Exception) as exc_info:
-    readiness_check.wait()
+    container.wait(HttpProbe("http://unreachable", timeout=0.1))
 
   assert "http://unreachable" in str(exc_info.value)
   assert "0.1s" in str(exc_info.value)
@@ -63,4 +77,13 @@ def test_env_returns_one_value(shed):
 def test_wait_polls_a_probe_mid_test(shed):
   shed.execute("(sleep 1; touch /tmp/ready) > /dev/null 2>&1 &")
 
-  shed.wait(probe=ShellProbe(command="test -e /tmp/ready"), timeout=10.0)
+  shed.wait(ShellProbe("test -e /tmp/ready"), timeout=10.0)
+
+
+def test_wait_returns_what_a_function_found(shed):
+  shed.execute("(sleep 1; echo up > /tmp/fn-ready) > /dev/null 2>&1 &")
+
+  def ready():
+    return shed.execute("cat /tmp/fn-ready", check=False).stdout
+
+  assert shed.wait(ready, timeout=10.0) == "up"

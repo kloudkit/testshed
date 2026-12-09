@@ -1,4 +1,4 @@
-from kloudkit.testshed.docker import docker
+from python_on_whales import docker
 
 import pytest
 

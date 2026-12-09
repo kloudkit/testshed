@@ -1,12 +1,15 @@
-from collections.abc import Iterable
+import re
 from dataclasses import dataclass
 
 from python_on_whales import Container as NativeContainer
 from python_on_whales.exceptions import DockerException, NoSuchContainer
 from python_on_whales.utils import run
 
-from kloudkit.testshed.core.wrapper import Wrapper
-from kloudkit.testshed.docker.runtime.error_handler import error_handler
+
+_OCI_PREFIX = re.compile(
+  r"^OCI runtime exec failed:"
+  r" exec failed: unable to start container process: "
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,104 +24,55 @@ class Result:
 
     return self.exit_code == 0
 
+  @property
+  def output(self) -> str:
+    """Stdout and stderr, joined by a newline."""
 
-class Shell(Wrapper[NativeContainer]):
-  @error_handler
-  def _execute(
-    self,
-    command: list[str] | tuple[str] | str,
-    shell: str = None,
-    login_shell: bool | None = None,
-    check: bool = True,
-    **kwargs,
-  ) -> Iterable[tuple[str, bytes]] | str | Result | None:
-    """Execute commands natively using the default shell."""
+    return "\n".join(part for part in (self.stdout, self.stderr) if part)
 
-    flags = (
-      "-cli"
-      if (
-        login_shell
-        if login_shell is not None
-        else self._get("login_shell", False)
-      )
-      else "-c"
-    )
 
-    shell = shell or self._get("shell")
+def result_of(error: DockerException) -> Result:
+  """Turn a failed Docker command into its `Result`."""
 
-    if shell:
-      if not isinstance(command, str):
-        command = " ".join(command)
+  return Result(
+    error.return_code,
+    (error.stdout or "").removesuffix("\n"),
+    (error.stderr or "").removesuffix("\n"),
+  )
 
-      command = [shell, flags, command]
 
-    user = kwargs.pop("user", self._get("user"))
+def describe_failure(result: Result) -> str:
+  """Describe a failed command with a clean, user-facing message."""
 
-    if not check:
-      return self._result(command, user=user, **kwargs)
+  return (
+    result.stderr.strip()
+    or _OCI_PREFIX.sub("", result.stdout.strip())
+    or "Command failed"
+  )
 
-    return self._wrapped.execute(command, user=user, **kwargs)
 
-  def _result(self, command, *, user=None, workdir=None, envs=None) -> Result:
-    """Run `docker exec` and keep the exit code, stdout and stderr."""
+def docker_exec(
+  container: NativeContainer,
+  argv: list[str],
+  *,
+  user: str | None = None,
+  envs: dict[str, str] | None = None,
+  workdir: str | None = None,
+  detach: bool = False,
+) -> Result:
+  """Run `docker exec` and keep the exit code, stdout and stderr."""
 
-    cmd = self._wrapped.docker_cmd + ["exec"]
+  cmd = container.docker_cmd + ["exec"]
 
-    cmd.add_simple_arg("--user", user)
-    cmd.add_simple_arg("--workdir", workdir)
-    cmd.add_args_mapping("--env", envs or {})
-    cmd += [
-      self._wrapped.id,
-      *([command] if isinstance(command, str) else command),
-    ]
+  cmd.add_flag("--detach", detach)
+  cmd.add_simple_arg("--user", user)
+  cmd.add_simple_arg("--workdir", workdir)
+  cmd.add_args_mapping("--env", envs or {})
+  cmd += [container.id, *argv]
 
-    try:
-      return Result(0, *run(cmd, return_stderr=True))
-    except NoSuchContainer:
-      raise
-    except DockerException as error:
-      return Result(
-        error.return_code,
-        (error.stdout or "").removesuffix("\n"),
-        (error.stderr or "").removesuffix("\n"),
-      )
-
-  def bash(
-    self,
-    command: list[str] | tuple[str] | str,
-    **kwargs,
-  ) -> Iterable[tuple[str, bytes]] | str | Result | None:
-    """Execute commands using `bash` shell."""
-
-    return self._execute(command, shell=self._get("bash_path"), **kwargs)
-
-  def zsh(
-    self,
-    command: list[str] | tuple[str] | str,
-    **kwargs,
-  ) -> Iterable[tuple[str, bytes]] | str | Result | None:
-    """Execute commands using `zsh` shell."""
-
-    return self._execute(command, shell=self._get("zsh_path"), **kwargs)
-
-  def sh(
-    self,
-    command: list[str] | tuple[str] | str,
-    **kwargs,
-  ) -> Iterable[tuple[str, bytes]] | str | Result | None:
-    """Execute commands using `sh` shell."""
-
-    return self._execute(command, shell=self._get("sh_path"), **kwargs)
-
-  def __call__(
-    self,
-    command: list[str] | tuple[str] | str,
-    **kwargs,
-  ) -> Iterable[tuple[str, bytes]] | str | Result | None:
-    """Execute using the native method."""
-
-    default_shell = (
-      self._get("sh_path") if self._get("shell") is None else self._get("shell")
-    )
-
-    return self._execute(command, shell=default_shell, **kwargs)
+  try:
+    return Result(0, *run(cmd, return_stderr=True))
+  except NoSuchContainer:
+    raise
+  except DockerException as error:
+    return result_of(error)

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kloudkit.testshed.docker.probes.probe import Probe
+from kloudkit.testshed.docker.runtime.shell import describe_failure
 
 
 if TYPE_CHECKING:
@@ -11,27 +12,21 @@ if TYPE_CHECKING:
 
 @dataclass(slots=True)
 class HttpProbe(Probe):
-  host: str = "http://localhost"
-  port: int | None = None
-  endpoint: str | None = None
+  url: str
   command: str = "curl"
-
-  @property
-  def url(self) -> str:
-    """Full target URL."""
-
-    port = f":{self.port}" if self.port else ""
-    endpoint = self.endpoint if self.endpoint else ""
-
-    return "".join((self.host, port, endpoint))
 
   def check(self, container: "Container") -> None:
     """Single probe attempt. Raise on failure."""
 
-    container.execute(f"{self.command} {shlex.quote(self.url)}", raises=True)
+    result = container.execute(
+      f"{self.command} {shlex.quote(self.url)}", check=False
+    )
+
+    if not result.ok:
+      raise RuntimeError(describe_failure(result))
 
   @property
   def failure_message(self) -> str:
-    """Message shown on timeout."""
+    """What was not ready, shown when the wait times out."""
 
-    return f"URL [{self.url}] was not reachable within {self.timeout}s"
+    return f"URL [{self.url}] was not reachable"

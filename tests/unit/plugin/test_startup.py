@@ -1,8 +1,7 @@
-import subprocess
-import sys
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from kloudkit.testshed.core.images import ImageSpec
 from kloudkit.testshed.plugin import configure, startup
 
 import pytest
@@ -76,17 +75,20 @@ def test_main_process_acquires_with_build_options(
   )
 
   bootstrap.image.assert_called_once_with(
-    "app:tests",
-    policy="missing",
-    context_path=(tmp_path / "docker").resolve(),
-    dockerfile="Dockerfile",
-    build_args={
-      "VERSION": "1",
-      "EMPTY": "",
-      "URL": "a=b",
-      "TOKEN": "from-env",
-    },
-    target="runtime",
+    ImageSpec(
+      name="shed",
+      ref="app:tests",
+      context=(tmp_path / "docker").resolve(),
+      dockerfile="Dockerfile",
+      args={
+        "VERSION": "1",
+        "EMPTY": "",
+        "URL": "a=b",
+        "TOKEN": "from-env",
+      },
+      target="runtime",
+    ),
+    "missing",
   )
 
 
@@ -102,7 +104,7 @@ def test_shed_image_is_acquired_before_named_images(tmp_path, bootstrap):
     "image",
     "images",
   ]
-  assert bootstrap.image.call_args.kwargs["context_path"] == tmp_path.resolve()
+  assert bootstrap.image.call_args.args[0].context == tmp_path.resolve()
 
   specs, refs = bootstrap.images.call_args.args
 
@@ -151,16 +153,3 @@ def test_skipped_bootstrap_still_resolves_names(tmp_path, bootstrap):
 
   assert config.shed.images == {"shed": "app:tests", "cache": "redis:7.4"}
   bootstrap.network.assert_not_called()
-
-
-def test_disabled_shed_does_not_import_docker():
-  code = (
-    "import sys, kloudkit.testshed.plugin;"
-    " print(any(m.startswith('python_on_whales') for m in sys.modules))"
-  )
-
-  result = subprocess.run(
-    [sys.executable, "-c", code], capture_output=True, text=True, check=True
-  )
-
-  assert result.stdout.strip() == "False"
