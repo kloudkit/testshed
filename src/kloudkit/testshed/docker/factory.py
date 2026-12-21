@@ -3,6 +3,7 @@ from dataclasses import replace
 from python_on_whales import docker
 from python_on_whales.exceptions import DockerException
 
+from kloudkit.testshed.core.bootstrap import init_offline_network
 from kloudkit.testshed.core.state import ShedState
 from kloudkit.testshed.docker.container import Container
 from kloudkit.testshed.docker.probes.probe import Probe
@@ -35,6 +36,7 @@ class Factory:
     timeout: float | None = None,
     container_class: type[Container] | None = None,
     test_name: str | None = None,
+    offline: bool = False,
     **kwargs,
   ) -> Container | str | Result:
     """Start a container, or run one to completion with `detach=False`."""
@@ -43,7 +45,7 @@ class Factory:
     image = self._state.images.get(image, image)
     options = {
       "labels": self._prepare_labels(test_name),
-      "networks": kwargs.pop("networks", [self._state.network]),
+      "networks": self._resolve_networks(offline, kwargs.pop("networks", None)),
       "volumes": self._volume_manager.normalize(kwargs.pop("volumes", [])),
       **kwargs,
     }
@@ -67,6 +69,21 @@ class Factory:
       container.wait()
 
     return container
+
+  def _resolve_networks(
+    self, offline: bool, networks: list[str] | None
+  ) -> list[str]:
+    """Pick the networks to join: the given ones, offline or the session's."""
+
+    if not offline:
+      return [self._state.network] if networks is None else networks
+
+    if networks is not None:
+      raise pytest.UsageError("Pass either `offline=True` or `networks`.")
+
+    init_offline_network(self._state.offline_network)
+
+    return [self._state.offline_network]
 
   def _run_to_completion(
     self, image: str, *, check: bool, **options

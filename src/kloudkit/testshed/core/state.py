@@ -41,6 +41,12 @@ class ShedState:
 
     return self.instance_key
 
+  @property
+  def offline_network(self) -> str:
+    """Internal network name for containers without internet access."""
+
+    return f"{self.instance_key}-offline"
+
   @classmethod
   def create(
     cls,

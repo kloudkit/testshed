@@ -32,6 +32,9 @@ class Cleanup:
       with contextlib.suppress(DockerException):
         container.remove(force=True, volumes=True)
 
-    if network:
+    if not network:
+      return
+
+    for name in (self._state.network, self._state.offline_network):
       with contextlib.suppress(DockerException):
-        docker.network.remove(self._state.network)
+        docker.network.remove(name)

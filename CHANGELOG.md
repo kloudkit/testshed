@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- ✨ Start a container without internet access with `offline=True`, on `docker_sidecar`,
+  `shed_factory`, `shed_deferred` and `@shed_config`: it joins the session's internal network
+  *(`<session>-offline`)*, created on first use and removed with the session network
+- ✨ Import `available_port` from `kloudkit.testshed`
+
 ## [0.2.1] - 2026-12-09
 
 ### Added

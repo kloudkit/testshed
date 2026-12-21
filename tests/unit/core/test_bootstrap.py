@@ -202,3 +202,34 @@ def test_init_images_chains_bases_and_inspects_the_builder_once(docker):
 
   assert bases == [None, "testshed/mock:abc", "redis:7.4"]
   docker.context.inspect.assert_called_once()
+
+
+@patch("kloudkit.testshed.core.bootstrap.run")
+@patch("kloudkit.testshed.core.bootstrap.docker")
+def test_offline_network_is_created_internal_through_the_cli(docker, run):
+  docker.network.exists.return_value = False
+  docker.client_config.docker_cmd = ["/usr/bin/docker", "--host", "tcp://x"]
+
+  bootstrap.init_offline_network("key-offline")
+
+  run.assert_called_once_with(
+    [
+      "/usr/bin/docker",
+      "--host",
+      "tcp://x",
+      "network",
+      "create",
+      "--internal",
+      "key-offline",
+    ]
+  )
+
+
+@patch("kloudkit.testshed.core.bootstrap.run")
+@patch("kloudkit.testshed.core.bootstrap.docker")
+def test_offline_network_is_reused(docker, run):
+  docker.network.exists.return_value = True
+
+  bootstrap.init_offline_network("key-offline")
+
+  run.assert_not_called()

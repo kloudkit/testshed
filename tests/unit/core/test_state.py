@@ -31,6 +31,7 @@ def test_generate_name(environ, worker):
   assert parts[3:] == worker
 
   assert options.network == options.instance_key
+  assert options.offline_network == f"{options.instance_key}-offline"
   assert options.labels["com.kloudkit.testshed"] == options.instance_key
 
 

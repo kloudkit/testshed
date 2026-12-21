@@ -1,6 +1,7 @@
 from typing import Literal
 
 from python_on_whales import docker
+from python_on_whales.utils import run
 
 from kloudkit.testshed.core.images import ImageSpec
 
@@ -34,6 +35,15 @@ def init_shed_network(network: str) -> None:
 
   if not docker.network.exists(network):
     docker.network.create(network)
+
+
+def init_offline_network(network: str) -> None:
+  """Ensure the internal network, which has no route out, exists."""
+
+  # python_on_whales has no `internal` option, and `--opt` does not set one.
+  if not docker.network.exists(network):
+    cli = docker.client_config.docker_cmd
+    run([*cli, "network", "create", "--internal", network])
 
 
 def init_shed_image(
