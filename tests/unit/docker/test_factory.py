@@ -87,3 +87,48 @@ def test_run_to_completion_check_false_returns_a_result(
     docker.run.return_value = outcome
 
   assert Factory(shed_state).build("img", detach=False, check=False) == expected
+
+
+@pytest.fixture
+def init_offline():
+  with patch("kloudkit.testshed.docker.factory.init_offline_network") as init:
+    yield init
+
+
+def test_joins_the_session_network_by_default(shed_state, docker, init_offline):
+  _build(shed_state)
+
+  assert docker.run.call_args.kwargs["networks"] == [shed_state.network]
+  init_offline.assert_not_called()
+
+
+def test_given_networks_replace_the_session_network(
+  shed_state, docker, init_offline
+):
+  _build(shed_state, networks=["mine"])
+
+  assert docker.run.call_args.kwargs["networks"] == ["mine"]
+  init_offline.assert_not_called()
+
+
+@pytest.mark.parametrize("detach", [True, False])
+def test_offline_joins_only_the_offline_network(
+  shed_state, docker, init_offline, detach
+):
+  Factory(shed_state).build(
+    "img", offline=True, detach=detach, container_class=MagicMock()
+  )
+
+  init_offline.assert_called_once_with(
+    shed_state.offline_network, shed_state.labels
+  )
+  assert docker.run.call_args.kwargs["networks"] == [shed_state.offline_network]
+  assert "offline" not in docker.run.call_args.kwargs
+
+
+def test_offline_with_networks_is_refused(shed_state, docker, init_offline):
+  with pytest.raises(pytest.UsageError, match="offline=True"):
+    _build(shed_state, offline=True, networks=["mine"])
+
+  init_offline.assert_not_called()
+  docker.run.assert_not_called()

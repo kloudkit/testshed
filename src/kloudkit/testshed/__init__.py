@@ -13,6 +13,7 @@ from kloudkit.testshed.docker.probes.shell_probe import ShellProbe
 from kloudkit.testshed.docker.runtime.shell import Result
 from kloudkit.testshed.docker.volumes.inline_volume import InlineVolume
 from kloudkit.testshed.docker.volumes.remote_volume import RemoteVolume
+from kloudkit.testshed.utils.network import available_port
 from kloudkit.testshed.utils.version import semver
 
 
@@ -28,6 +29,7 @@ __all__ = (
   "Result",
   "ShellProbe",
   "Wrapper",
+  "available_port",
   "semver",
   "shed_config",
   "shed_env",

@@ -24,9 +24,10 @@ class Container(Wrapper[NativeContainer]):
     settings = self._wrapped.network_settings
     networks = settings.networks or {}
     shed = self._get("shed")
-    endpoint = networks.get(shed.network if shed else None) or next(
-      iter(networks.values()), None
-    )
+    names = (shed.network, shed.offline_network) if shed else ()
+    endpoint = next(
+      (networks[name] for name in names if name in networks), None
+    ) or next(iter(networks.values()), None)
 
     return endpoint.ip_address if endpoint else settings.ip_address
 

@@ -82,6 +82,7 @@ python-on-whales' `docker.run` *(`envs`, `publish`, `command`, `entrypoint`, `us
 | `container_class` | The `Container` subclass to wrap the container in.                                  |
 | `volumes`         | `(source, dest)` tuples or volume objects, mounted read-only.                       |
 | `networks`        | Networks to join instead of the session's network.                                  |
+| `offline`         | `True` joins only the session's internal network, which has no internet; not with `networks`. |
 | `detach`          | `False` runs the container to completion and returns its stdout; a non-zero exit fails the test. |
 | `check`           | With `detach=False`, `False` returns a `Result` instead of failing.                 |
 
@@ -126,5 +127,5 @@ Paths are relative to the pytest config's directory.
 
 | Label                        | Value                                                                  |
 | ---------------------------- | ---------------------------------------------------------------------- |
-| `com.kloudkit.testshed`      | The session *(`testshed-<project>-<random>[-gwN]`)*, also the network name. |
+| `com.kloudkit.testshed`      | The session *(`testshed-<project>-<random>[-gwN]`)*, also the network name; the offline network adds `-offline`. |
 | `com.kloudkit.testshed.test` | The pytest node ID of the test that started a `shed` container, or `shed_default`. |

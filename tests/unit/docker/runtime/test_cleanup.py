@@ -1,4 +1,4 @@
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from python_on_whales.exceptions import DockerException
 
@@ -6,7 +6,11 @@ from kloudkit.testshed.docker.runtime.cleanup import Cleanup
 
 
 def _state():
-  return Mock(labels={"com.kloudkit.testshed": "key"}, network="key")
+  return Mock(
+    labels={"com.kloudkit.testshed": "key"},
+    network="key",
+    offline_network="key-offline",
+  )
 
 
 def _error():
@@ -52,10 +56,22 @@ def test_given_containers_skip_the_label_lookup(docker):
 
 
 @patch("kloudkit.testshed.docker.runtime.cleanup.docker")
-def test_removes_the_network_only_when_asked(docker):
+def test_removes_both_networks_only_when_asked(docker):
   Cleanup(_state()).run([], network=True)
 
-  docker.network.remove.assert_called_once_with("key")
+  assert docker.network.remove.call_args_list == [
+    call("key"),
+    call("key-offline"),
+  ]
+
+
+@patch("kloudkit.testshed.docker.runtime.cleanup.docker")
+def test_a_missing_offline_network_still_removes_the_session_one(docker):
+  docker.network.remove.side_effect = [None, _error()]
+
+  Cleanup(_state()).run([], network=True)
+
+  assert docker.network.remove.call_count == 2
 
 
 @patch("kloudkit.testshed.docker.runtime.cleanup.docker")
@@ -67,3 +83,4 @@ def test_ignores_docker_errors(docker):
   Cleanup(_state()).run([failing, removed], network=True)
 
   removed.remove.assert_called_once()
+  assert docker.network.remove.call_count == 2

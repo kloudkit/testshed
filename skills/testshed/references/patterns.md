@@ -112,6 +112,36 @@ def test_reads_feature_flag(docker_sidecar, shed_deferred):
   assert "beta: on" in app.execute("app features")
 ```
 
+## Run Without Internet
+
+`offline=True` puts a container on the session's internal network instead of its usual one.
+Containers there reach each other, by `ip()` or by alias, and nothing else:
+
+```python
+import pytest
+
+from kloudkit.testshed import HttpProbe, shed_config
+
+
+@pytest.fixture(scope="module")
+def registry(docker_module_sidecar):
+  return docker_module_sidecar(
+    "registry:3",
+    offline=True,
+    network_aliases=["registry.internal"],
+    probe=HttpProbe("localhost:5000/v2/", command="wget -qO-"),
+  )
+
+
+@shed_config(offline=True)
+def test_pulls_from_the_local_registry(shed, registry):
+  shed.execute("app pull registry.internal:5000/base")
+```
+
+The network is created on first use, so suites that never ask for it pay nothing.
+Ports published by an offline container are not reachable from the host, so drive it from
+another container on the network, or with `execute`.
+
 ## Share a Costly Dependency
 
 ```python

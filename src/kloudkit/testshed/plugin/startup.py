@@ -75,7 +75,7 @@ def start(config: pytest.Config) -> None:
   if any(config.getoption(name) for name in _SKIP_BOOTSTRAP):
     return
 
-  init_shed_network(state.network)
+  init_shed_network(state.network, state.labels)
   config.add_cleanup(partial(Cleanup(state).run, network=True))
   config.pluginmanager.register(session)
 
