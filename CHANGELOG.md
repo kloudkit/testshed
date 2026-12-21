@@ -14,10 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   *(`<session>-offline`)*, created on first use and removed with the session network
 - ✨ Import `available_port` from `kloudkit.testshed`
 
-### Changed
-
-- 🏷️ Label the session network with `com.kloudkit.testshed`, like its containers
-
 ## [0.2.1] - 2026-12-09
 
 ### Added

@@ -119,9 +119,7 @@ def test_offline_joins_only_the_offline_network(
     "img", offline=True, detach=detach, container_class=MagicMock()
   )
 
-  init_offline.assert_called_once_with(
-    shed_state.offline_network, shed_state.labels
-  )
+  init_offline.assert_called_once_with(shed_state.offline_network)
   assert docker.run.call_args.kwargs["networks"] == [shed_state.offline_network]
   assert "offline" not in docker.run.call_args.kwargs
 

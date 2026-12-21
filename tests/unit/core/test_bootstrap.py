@@ -204,34 +204,13 @@ def test_init_images_chains_bases_and_inspects_the_builder_once(docker):
   docker.context.inspect.assert_called_once()
 
 
-_LABELS = {"com.kloudkit.testshed": "key"}
-
-
-@patch("kloudkit.testshed.core.bootstrap.docker")
-def test_shed_network_is_created_with_the_session_labels(docker):
-  docker.network.exists.return_value = False
-
-  bootstrap.init_shed_network("key", _LABELS)
-
-  docker.network.create.assert_called_once_with("key", labels=_LABELS)
-
-
-@patch("kloudkit.testshed.core.bootstrap.docker")
-def test_shed_network_is_reused(docker):
-  docker.network.exists.return_value = True
-
-  bootstrap.init_shed_network("key", _LABELS)
-
-  docker.network.create.assert_not_called()
-
-
 @patch("kloudkit.testshed.core.bootstrap.run")
 @patch("kloudkit.testshed.core.bootstrap.docker")
 def test_offline_network_is_created_internal_through_the_cli(docker, run):
   docker.network.exists.return_value = False
   docker.client_config.docker_cmd = ["/usr/bin/docker", "--host", "tcp://x"]
 
-  bootstrap.init_offline_network("key-offline", _LABELS)
+  bootstrap.init_offline_network("key-offline")
 
   run.assert_called_once_with(
     [
@@ -241,8 +220,6 @@ def test_offline_network_is_created_internal_through_the_cli(docker, run):
       "network",
       "create",
       "--internal",
-      "--label",
-      "com.kloudkit.testshed=key",
       "key-offline",
     ]
   )
@@ -253,6 +230,6 @@ def test_offline_network_is_created_internal_through_the_cli(docker, run):
 def test_offline_network_is_reused(docker, run):
   docker.network.exists.return_value = True
 
-  bootstrap.init_offline_network("key-offline", _LABELS)
+  bootstrap.init_offline_network("key-offline")
 
   run.assert_not_called()

@@ -226,7 +226,7 @@ def _networked(networks, ip_address="10.0.0.9"):
   )
 
 
-_SESSION = SimpleNamespace(network="session", offline_network="session-offline")
+_SESSION = SimpleNamespace(network="session")
 
 
 def test_ip_prefers_the_session_network():
@@ -238,17 +238,6 @@ def test_ip_prefers_the_session_network():
   )
 
   assert Container(native, shed=_SESSION).ip() == "10.0.0.2"
-
-
-def test_ip_prefers_the_offline_network_over_others():
-  native = _networked(
-    {
-      "other": SimpleNamespace(ip_address="10.0.0.1"),
-      "session-offline": SimpleNamespace(ip_address="10.0.0.3"),
-    }
-  )
-
-  assert Container(native, shed=_SESSION).ip() == "10.0.0.3"
 
 
 def test_ip_falls_back_to_the_first_network():

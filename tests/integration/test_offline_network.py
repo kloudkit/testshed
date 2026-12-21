@@ -9,13 +9,10 @@ def _offline(docker_sidecar, **kwargs):
   )
 
 
-def test_offline_network_is_internal_and_labeled(docker_sidecar, shed_state):
+def test_offline_network_is_internal(docker_sidecar, shed_state):
   _offline(docker_sidecar)
 
-  network = docker.network.inspect(shed_state.offline_network)
-
-  assert network.internal is True
-  assert network.labels == shed_state.labels
+  assert docker.network.inspect(shed_state.offline_network).internal is True
 
 
 def test_offline_container_joins_only_the_offline_network(

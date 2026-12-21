@@ -81,7 +81,7 @@ class Factory:
     if networks is not None:
       raise pytest.UsageError("Pass either `offline=True` or `networks`.")
 
-    init_offline_network(self._state.offline_network, self._state.labels)
+    init_offline_network(self._state.offline_network)
 
     return [self._state.offline_network]
 
