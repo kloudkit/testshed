@@ -149,3 +149,25 @@ def test_execute_raises_for_a_missing_container(run):
 
   with pytest.raises(NoSuchContainer):
     _shell().execute("true")
+
+
+@pytest.mark.parametrize("data", ["a\nb\n", b"a\nb\n"])
+def test_execute_writes_stdin_through_an_interactive_exec(run, data):
+  _shell().execute("cat", stdin=data)
+
+  assert run.call_args.args[0][:3] == ["docker", "exec", "--interactive"]
+  assert run.call_args.kwargs["input"] == b"a\nb\n"
+
+
+def test_execute_without_stdin_is_not_interactive(run):
+  _shell().execute("cat")
+
+  assert "--interactive" not in run.call_args.args[0]
+  assert run.call_args.kwargs["input"] is None
+
+
+def test_execute_rejects_stdin_for_a_detached_command(run):
+  with pytest.raises(ValueError, match="no stdin"):
+    _shell().execute("cat", detach=True, stdin="a")
+
+  run.assert_not_called()

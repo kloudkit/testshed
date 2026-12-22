@@ -52,6 +52,7 @@ class Container(Wrapper[NativeContainer]):
     workdir: str | None = None,
     detach: bool = False,
     check: bool = True,
+    stdin: str | bytes | None = None,
   ) -> str | Result:
     """Run a command through the container's shell."""
 
@@ -65,6 +66,7 @@ class Container(Wrapper[NativeContainer]):
         envs=envs,
         workdir=workdir,
         detach=detach,
+        stdin=stdin,
       )
     except NoSuchContainer as error:
       self._fail(str(error))

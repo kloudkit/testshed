@@ -49,7 +49,7 @@ def _execution(command, *, shell=None, user=None, **kwargs):
     command,
     shell=shell,
     user=user,
-    **{"envs": None, "workdir": None, "detach": False, **kwargs},
+    **{"envs": None, "workdir": None, "detach": False, "stdin": None, **kwargs},
   )
 
 
@@ -125,6 +125,12 @@ def test_execute_passes_envs_workdir_and_detach(shell):
   assert shell.execute.call_args == _execution(
     ["true"], envs={"A": "1"}, workdir="/w", detach=True
   )
+
+
+def test_execute_passes_stdin(shell):
+  Container(_native()).execute("cat", stdin="frames")
+
+  assert shell.execute.call_args == _execution("cat", stdin="frames")
 
 
 def test_execute_check_false_returns_the_result(shell):

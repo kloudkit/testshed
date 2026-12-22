@@ -67,3 +67,12 @@ def test_detach_returns_before_the_command_ends(shed):
   assert shed.execute(f"sleep 1; touch {marker}", detach=True) == ""
   assert not shed.fs.exists(marker)
   assert shed.wait(lambda: shed.fs.exists(marker), timeout=10)
+
+
+@pytest.mark.parametrize("data", ["a\nb", b"a\nb"])
+def test_execute_writes_to_stdin(shed, data):
+  assert shed.execute("cat", stdin=data) == "a\nb"
+
+
+def test_execute_closes_stdin_after_writing(shed):
+  assert shed.execute(["wc", "-l"], stdin="") == "0"
