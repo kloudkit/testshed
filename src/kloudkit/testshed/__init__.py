@@ -17,7 +17,7 @@ from kloudkit.testshed.utils.network import available_port
 from kloudkit.testshed.utils.version import semver
 
 
-__version__ = "0.2.2"
+__version__ = "0.2.3"
 
 __all__ = (
   "Container",
