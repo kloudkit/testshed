@@ -39,6 +39,14 @@ def test_status(shed):
 - `Result` streams lose their trailing newline, and `stderr` is kept on success too.
   `output` is stdout and stderr joined with a newline, and `failure` is the error a failed
   command reports. A missing container still fails.
+- `stdin=` *(text or bytes)* is written to the command's stdin, which then closes, like
+  `subprocess.run(input=...)`. A detached command has no stdin, so `stdin` with
+  `detach=True` raises `ValueError`:
+
+```python
+shed.execute("cat", stdin="a\nb")                     # "a\nb"
+shed.execute(["app", "serve", "--stdio"], stdin=frames) # a stdio server reads to EOF
+```
 
 ## `fs`
 

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- ✨ Write to a command's stdin with `container.execute(..., stdin=...)`, text or bytes, so a
+  test can drive a stdio server without a shell coprocess
+
 ## [0.2.2] - 2026-12-21
 
 ### Added

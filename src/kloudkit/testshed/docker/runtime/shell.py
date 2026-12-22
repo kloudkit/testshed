@@ -64,22 +64,30 @@ class Shell(Wrapper[NativeContainer]):
     envs: dict[str, str] | None = None,
     workdir: str | None = None,
     detach: bool = False,
+    stdin: str | bytes | None = None,
   ) -> Result:
     """Run a command through a shell with `docker exec`."""
+
+    if stdin is not None and detach:
+      raise ValueError("A detached command has no stdin to write to")
 
     if not isinstance(command, str):
       command = shlex.join(command)
 
+    if isinstance(stdin, str):
+      stdin = stdin.encode()
+
     cmd = self._wrapped.docker_cmd + ["exec"]
 
     cmd.add_flag("--detach", detach)
+    cmd.add_flag("--interactive", stdin is not None)
     cmd.add_simple_arg("--user", user)
     cmd.add_simple_arg("--workdir", workdir)
     cmd.add_args_mapping("--env", envs or {})
     cmd += [self._wrapped.id, *shlex.split(shell or "sh"), "-c", command]
 
     try:
-      return Result(0, *run(cmd, return_stderr=True))
+      return Result(0, *run(cmd, return_stderr=True, input=stdin))
     except NoSuchContainer:
       raise
     except DockerException as error:

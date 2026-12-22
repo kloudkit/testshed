@@ -222,6 +222,27 @@ def test_migrate_mode(shed_deferred):
   assert "==> Running migrations..." in output
 ```
 
+## Talk to a Stdio Server
+
+```python
+import json
+
+
+FRAMES = (
+  {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+  {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+)
+
+
+def test_lists_tools(shed):
+  frames = "".join(json.dumps(frame) + "\n" for frame in FRAMES)
+  reply = shed.execute(["app", "serve", "--stdio"], stdin=frames)
+
+  assert json.loads(reply.splitlines()[-1])["result"]["tools"]
+```
+
+The server must answer every frame before it exits on end of input.
+
 ## Wait for a Line, Then Assert
 
 ```python
